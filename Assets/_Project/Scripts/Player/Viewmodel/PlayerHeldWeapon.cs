@@ -24,6 +24,9 @@ namespace CloseTheDeal.Player
         const float LeftArmClearX = 0.24f, LeftArmClearY = 0.22f, LeftArmFrontFade = 0.12f;
         const float RemoteCurlDistance = 12f;
         const float RackPulledAt = 0.4f, RackReleasedAt = 0.6f;
+        static readonly Vector3 RackPalmContact = new(0.014f, -0.005f, -0.026f);
+        public static readonly Vector3 SupportGripCentre = new(0.038f, 0f, -0.033f);
+        public const float SupportWristBack = 0.085f;
         const float ReloadPalmLength = 0.07f, ReloadPalmBelow = 0.015f;
         // How much longer the left arm may be drawn to reach its seat on a long gun: in your own view, where arms
         // are routinely lengthened, and on the body others see, where a long arm would show.
@@ -108,6 +111,16 @@ namespace CloseTheDeal.Player
         bool _slideLocked;
         float _slideHeld;
         bool _slideMoved;
+        GameObject _rackGuide;
+        Transform _rackPalm;
+        Transform _rackHand;
+        bool _rackHandShown;
+        bool _rackStartedLocked;
+        Vector3 _rackGripPoint;
+        Quaternion _rackGripRotation;
+        float _rackGripZ;
+        float _rackStroke;
+        float _rackPalmOffset;
         GunCopy _held;
         bool _magazineMoved;
 
@@ -245,6 +258,8 @@ namespace CloseTheDeal.Player
             if (_supportHand != null)
                 _supportHand.gameObject.SetActive(false);
             _supportHand = _leftArm ? _gun.Find(SupportHandName) : null;
+            if (_view.ReloadRackClip != null)
+                PrepareReloadRack();
 
             // A different weapon hangs differently; let the steady sag be found again.
             _restOffset = Vector3.zero;
@@ -270,13 +285,16 @@ namespace CloseTheDeal.Player
             }
         }
 
-        void ShowOwnHand(bool show)
+        void ShowOwnHand(bool show, bool rackHand = false)
         {
-            if (show != _ownHandHidden)
+            if (show != _ownHandHidden && rackHand == _rackHandShown)
                 return;
 
             _ownHandHidden = !show;
-            Mesh[] meshes = show ? _source.WithOwnHand : _source.WithoutOwnHand;
+            _rackHandShown = rackHand;
+            if (_rackHand != null && _rackHand.gameObject.activeSelf != rackHand)
+                _rackHand.gameObject.SetActive(rackHand);
+            Mesh[] meshes = rackHand ? _profile.RackBodyMeshes : show ? _source.WithOwnHand : _source.WithoutOwnHand;
             for (int i = 0; i < _handMeshes.Count; i++)
                 _handMeshes[i].sharedMesh = meshes[_handMeshSlot[i]];
         }
@@ -348,9 +366,46 @@ namespace CloseTheDeal.Player
             _slideLocked = locked && _slide != null;
         }
 
+        internal void PrepareReloadRack()
+        {
+            if (_gun == null || _slide == null)
+                return;
+
+            _rackStartedLocked = _slideLocked;
+            if (_rackGuide == null)
+            {
+                // A player build needs an Animator to sample the imported transform clip.
+                _rackGuide = new GameObject("Reload rack guide", typeof(Animator));
+                _rackPalm = new GameObject("RackPalm").transform;
+                _rackPalm.SetParent(_rackGuide.transform, false);
+            }
+            _rackGuide.transform.SetParent(_gun, false);
+            AnimationClip clip = _view.ReloadRackClip;
+            clip.SampleAnimation(_rackGuide, PlayerViewmodel.ReloadSlideGripAt * clip.length);
+            _rackGripPoint = _gun.InverseTransformPoint(_rackPalm.position);
+            _rackGripRotation = Quaternion.Inverse(_gun.rotation) * _rackPalm.rotation;
+            _rackGripZ = _slide.parent.InverseTransformPoint(_rackPalm.position).z;
+            clip.SampleAnimation(_rackGuide, PlayerViewmodel.ReloadSlideReleaseAt * clip.length);
+            _rackStroke = Mathf.Max(0f, _rackGripZ - _slide.parent.InverseTransformPoint(_rackPalm.position).z);
+            if (_rackHand == null && _leftArm && _profile.RackHandModel != null
+                && _handMeshes.Count > 0 && _profile.RackBodyMeshes?.Length == _source.WithoutOwnHand.Length)
+            {
+                _rackHand = Instantiate(_profile.RackHandModel, _support.Hand, false);
+                float scale = _gun.lossyScale.x / _support.Hand.lossyScale.x;
+                _rackHand.localScale = Vector3.one * scale;
+                _rackHand.SetLocalPositionAndRotation(_support.KnuckleFrame * Vector3.forward * (SupportWristBack * scale), _support.KnuckleFrame);
+                foreach (Transform part in _rackHand.GetComponentsInChildren<Transform>(true))
+                    part.gameObject.layer = gameObject.layer;
+                _rackHand.gameObject.SetActive(false);
+            }
+        }
+
+        internal void RestoreReloadLock() => SetSlideLocked(_rackStartedLocked);
+
         void AnimateSlide(float dt)
         {
-            if (_slide == null || (_slideBack <= 0f && _rackElapsed < 0f && !_slideLocked && !_slideMoved))
+            bool manualRack = _view.ReloadRackBlend > 0f;
+            if (_slide == null || (_slideBack <= 0f && _rackElapsed < 0f && !_slideLocked && !_slideMoved && !manualRack))
                 return;
 
             float back = 0f;
@@ -378,8 +433,38 @@ namespace CloseTheDeal.Player
                 back = Mathf.Max(back, RackTravel(t));
             }
 
-            _slideMoved = back > 0f;
-            _slide.localPosition = _slideRest + Vector3.back * (back * _profile.SlideTravel);
+            float distance = back * _profile.SlideTravel;
+            if (manualRack)
+                distance = Mathf.Max(distance, HandDrawnSlideTravel(distance));
+
+            _slideMoved = distance > 0f;
+            _slide.localPosition = _slideRest + Vector3.back * distance;
+        }
+
+        float HandDrawnSlideTravel(float currentTravel)
+        {
+            float progress = _view.ReloadProgress;
+            AnimationClip clip = _view.ReloadRackClip;
+            clip.SampleAnimation(_rackGuide, progress * clip.length);
+            if (progress < PlayerViewmodel.ReloadSlideGripAt)
+            {
+                _rackPalmOffset = currentTravel;
+                return currentTravel;
+            }
+
+            if (progress < PlayerViewmodel.ReloadSlideReleaseAt)
+            {
+                float palmZ = _slide.parent.InverseTransformPoint(_rackPalm.position).z;
+                float pull = Mathf.Clamp(_rackGripZ - palmZ, 0f, _rackStroke);
+                // An already open slide meets the hand earlier but reaches the same rear stop.
+                float remaining = 1f - Mathf.InverseLerp(0f, _rackStroke, pull);
+                _rackPalmOffset = _rackStartedLocked ? _profile.SlideTravel * remaining : 0f;
+                return (_rackPalmOffset + pull) * _view.ReloadFade;
+            }
+
+            _rackPalmOffset = 0f;
+            float home = Mathf.Clamp01(_view.SecondsSinceSlideRelease / _profile.SlideReturnSeconds);
+            return _rackStroke * (1f - home * home) * _view.ReloadFade;
         }
 
         /// <summary>A hand's rack: eased back, held, then let go so it slams home.</summary>
@@ -446,6 +531,9 @@ namespace CloseTheDeal.Player
             if (!_ready)
                 return;
 
+            if (_view.IsReloading && _health != null && _health.IsIncapacitated)
+                _view.CancelReload();
+            ShowOwnHand(!_ownHandHidden, _ownHandHidden && _rackHand != null && _view.ReloadRackClip != null);
             AnimateSlide(Time.deltaTime);
             Hold(false);
         }
@@ -515,6 +603,11 @@ namespace CloseTheDeal.Player
                         aim = transform.forward;
                     look = Quaternion.LookRotation(aim, up);
                     gunRotation = look * _view.RestTurn;
+                    if (_view.ReloadPose > 0f)
+                    {
+                        gunLocal += _view.ReloadOffset;
+                        gunRotation *= _view.ReloadRotation;
+                    }
                     Vector3 gunPosition = eye + look * gunLocal;
                     wrist = gunPosition + gunRotation * _gripPosition + look * (Vector3.forward * _profile.BodyGunForward);
                 }
@@ -608,7 +701,18 @@ namespace CloseTheDeal.Player
             }
 
             Vector3 elbowHint = inBodyView ? BodyViewElbowSide : ElbowSide;
-            _grip.Reach(wrist, gunRotation * _gripRotation, look * elbowHint, curlFingers);
+            float reloadHand = _leftArm && _held.Magazine != null ? _view.ReloadHand : 0f;
+            if (!inBodyView && reloadHand > 0f && _view.ReloadRackBlend > 0f && _slide != null)
+            {
+                Vector3 grip = wrist + gunRotation * (_rackGripPoint * _gun.lossyScale.x - _gripPosition);
+                Vector3 supportWrist = grip + gunRotation * _rackGripRotation * RackWristOffset();
+                wrist += _support.ReachCorrection(supportWrist, SupportStretchBody) * (_view.ReloadRackBlend * reloadHand);
+            }
+            Quaternion gripTurn = gunRotation * _gripRotation;
+            Vector3 gripElbow = look * elbowHint;
+            if (_view.ReloadRackBlend > 0f)
+                gripElbow = Vector3.Lerp(gripElbow, gripTurn * Vector3.back, _view.ReloadRackBlend * _view.ReloadPose);
+            _grip.Reach(wrist, gripTurn, gripElbow, curlFingers);
 
             // Seat the weapon on the actual hand transform so it never floats if steep pitch exceeds arm reach.
             _gun.SetPositionAndRotation(_grip.Hand.position - gunRotation * _gripPosition, gunRotation);
@@ -616,7 +720,6 @@ namespace CloseTheDeal.Player
             // After the gun is placed: the thrown magazine falls toward the floor, not along wherever the hand bone was.
             AnimateMagazine();
 
-            float reloadHand = _leftArm && _held.Magazine != null ? _view.ReloadHand : 0f;
             bool onSupport = _hasSupport && _view.TwoHanded;
             if (onSupport)
             {
@@ -635,7 +738,7 @@ namespace CloseTheDeal.Player
             // The arm keeps the reach it had on the gun, or it would snap short the moment the hand lets go.
             if (reloadHand > 0f)
                 ReachForMagazine(reloadHand, gunRotation, look * new Vector3(-elbowHint.x, elbowHint.y, elbowHint.z),
-                    onSupport ? (inBodyView ? SupportStretchView : SupportStretchBody) : 1f);
+                    onSupport || _view.ReloadRackBlend > 0f ? (inBodyView ? SupportStretchView : SupportStretchBody) : 1f);
         }
 
         /// <summary>
@@ -682,11 +785,24 @@ namespace CloseTheDeal.Player
             fingers.Normalize();
             Vector3 wrist = palm - fingers * ReloadPalmLength;
 
-            Quaternion before = _support.Hand.rotation;
             Quaternion palmUp = Quaternion.LookRotation(fingers, Vector3.Cross(fingers, up));
+            float rack = _view.ReloadRackBlend;
+            if (rack > 0f && _slide != null)
+            {
+                Vector3 back = _slide.parent.TransformVector(Vector3.back * _rackPalmOffset);
+                Quaternion palmDown = _rackPalm.rotation;
+                wrist = Vector3.Lerp(wrist, _rackPalm.position + back + palmDown * RackWristOffset(), rack);
+                palmUp = Quaternion.Slerp(palmUp, palmDown, rack);
+            }
+
+            Quaternion before = _support.Hand.rotation;
             _support.Reach(Vector3.Lerp(_support.Hand.position, wrist, weight), palmUp, elbow, false, maxStretch);
             _support.Hand.rotation = Quaternion.Slerp(before, _support.Hand.rotation, weight);
         }
+
+        Vector3 RackWristOffset() => _rackHandShown
+            ? -(RackPalmContact + Vector3.forward * SupportWristBack) * _gun.lossyScale.x
+            : Vector3.back * ReloadPalmLength;
 
         void KeepLeftArmClear(Vector3 eye, Quaternion look)
         {

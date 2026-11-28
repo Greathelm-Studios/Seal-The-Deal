@@ -1,6 +1,6 @@
 # Weapons
 
-**Status:** Current (greybox guns; combat HUD and synthesised stand-in sounds wired, not yet judged in a multi-player playtest; 2026-11-22 shot effects pass compiled and seen only in offscreen renders, not played) · **Last updated:** 2026-11-22
+**Status:** Current · **Last updated:** 2026-11-28
 
 ## What the player sees
 
@@ -14,7 +14,7 @@ The target is **tight gunplay for fast movement** (owner, 2026-11-12): the first
 The crosshair moves with the kick and the shot goes where it points. On top of the pattern there is a small random stray that builds through a burst (at most 0.7° on the AR-15, 0.6° on the pistol when tapped faster than about three a second) and only settles once the trigger has rested for the pattern's reset time; it is zero on a rested first shot.
 
 The shooter sees the shot at once: muzzle flash, tracer, view kick, the round gone from the magazine.
-The gun in the hand is the first-person arms model's toon pistol ([VIEWMODEL.md](VIEWMODEL.md)); on each shot it kicks with the gun's own **Feel: the gun in the hand** values and its slide snaps back and returns (everyone sees the slide).
+The held gun uses its own model when one is assigned. The shooter sees the weapon kick and everyone sees the pistol slide cycle on each shot. A pistol top-up changes the magazine in 1.10 seconds. Starting empty takes 1.36 seconds with the added left-hand slide pull, hold and release. See [VIEWMODEL.md](VIEWMODEL.md).
 Every player sees each shot's **muzzle flash** at the gun's barrel: a star-shaped fireball, a flame tongue and short side petals for about two frames, a warm light on the walls and hands, a few sparks, and a little grey smoke that hangs and drifts for about a second.
 The **tracer** is a short glowing streak (5 m) that flies from the muzzle to where the shot landed at 280 m/s; the hit itself is still instant.
 Where a shot hits the building or furniture there is a pop, sparks, dust and stone chips thrown off the surface, and a **bullet hole** stays on it (on furniture it moves with it). The last 128 holes are kept. The hit itself is the host's call; when the host agrees, the shooter gets a hit confirmation (and hit marker) and, on a kill, a separate kill confirmation.
@@ -50,7 +50,7 @@ Adam points at NorseFPS (his other project, `Greathelm-Studios`) as the bar for 
 | Magazines, last shot number answered, reloads completed | Host | One packed 8-byte SyncVar (`_ownerState`), **to the owner only** (prevents parts arriving out of sync) | On change (each shot, each reload) |
 | Health, dead flag, knocked-out flag, last attacker | Host | Four SyncVars on `Health`, to everyone | On change; regeneration writes whole points only, so about 10 updates a second per healing player rather than one per tick |
 | Hit, death (throw impulse), respawn, knockout, recovery | Host | One RPC each (`RpcDamaged` unreliable with 32-bit packed direction; `RpcDied`, `RpcRespawned`, `RpcKnockedOut`, `RpcRecovered` reliable) | Per event |
-| Reload started (for other players' sound and animation) | Host | `RpcReloadStarted` (`ExcludeOwner = true`) | Per reload |
+| Reload started, duration and whether the magazine was empty | Host, with immediate prediction for the shooter | `RpcReloadStarted` to observers excluding the owner. Each machine plays the hand motion and sounds locally. | Once per accepted reload |
 | Muzzle flash, smoke, slide, tracer, impact burst, bullet holes, view kick, gun kick, hit flash, flinch | Each machine, locally, from the shots it already gets | Nothing | Local only |
 
 ## Architecture and design rationale
@@ -120,11 +120,13 @@ Find the local player's `WeaponHolder` and `Health` on `PlayerMotor.Local`.
 | Health / Death | `HealthChanged`, `Died`, `Respawned`, `IsDead`, `SecondsUntilRespawn` | Host |
 | Crosshair spread | `WeaponHolder.CurrentSpreadDegrees` | Owner |
 
-**Sounds (`CombatSounds` + `CombatSoundSet` + `WeaponDefinition`):** Plays 3D shot, impact (world/body), dry fire, weapon draw, 3-stage reload (15%, 60%, 85%, cancelled on `ReloadCancelled`/`Died`), and glass shatter (`GlassPane.AnyBroken`), plus 2D hurt, death, and respawn sounds. Hit marker and kill ticks play through `UiSound` (`HitMarker`, `HitMarkerHead`, `KillConfirm`).
+**Sounds.** `CombatSounds` plays the magazine-out and magazine-in clips at 15% and 60% of the regular magazine-change time. On the pistol the slide clip plays when the hand releases, 1.16 seconds into the empty reload. The rifle plays its existing finish cue on every reload. Other effects include positional shots, impacts, dry fire, draw and glass shatter, and local hurt, death, respawn and HUD feedback.
+
+- **Pistol reload audio.** `Weapon_PistolMagOut.wav`, `Weapon_PistolMagIn.wav` and `Weapon_ReloadSlide.wav` are mono 48 kHz clips made with `earshot` from public-domain recordings (`switch/push`, `lock/latch`, `slide/panel`, `click/thock`, `gun/reload`). The rifle uses its shared magazine and charge sounds.
 
 ## The first-person arms model (viewmodel)
 
-When the player has a `PlayerViewmodel` (as `Player.prefab` does), `WeaponView` finds it and wires it: it draws neither its own first-person gun nor the third-person gun at `_thirdPersonAnchor` (the arms model draws the gun in the view and in the body's hand), so **Draw Held Gun** is ignored. It sets `Driven` while a gun is held (empty hands give the stand-in keys back), calls `Fire(GunKick)` on the owner's predicted shots and dry fires with the gun's **Feel: the gun in the hand** values, `CycleSlide()` on every shot on every machine, and `Reload(seconds)` / `CancelReload()` on the owner. Tracers, the flash and impacts leave from `PlayerViewmodel.Muzzle`. View kick, shake and FOV punch are unchanged. `SetExternalMuzzle` remains for an arms model that is not a `PlayerViewmodel`.
+`WeaponView` passes the equipped model and weapon actions to `PlayerViewmodel`. The shooter sees predicted kick and reload immediately. The pistol’s **Empty Reload Rack** field selects its two reload variants on the shooter and observers. Its muzzle supplies tracers, flash and impacts. `SetExternalMuzzle` supports other arms models.
 
 **Effects assets:** `Seal the Deal > Art > Build Weapon Effects` ([WeaponEffects.cs](../../Assets/_Project/Editor/Art/WeaponEffects.cs)) draws the textures itself (flash star, glow, smoke, tracer streak, bullet hole; nothing downloaded), writes the materials and the prefabs `MuzzleFlash_Soft`, `Tracer_Soft` and `Impact_Bullet` in [Art/Weapons/Effects/](../../Assets/_Project/Art/Weapons/Effects/), adds the held pistol's `Muzzle` point to `ViewmodelArms.prefab` while that prefab is still the tool's own, and fills only **empty** `MuzzleFlash` and `BulletHole` slots on the pistol and AR-15. Every file it writes is fingerprinted (`GeneratedAssetGuard`): edit one and the tool leaves it alone. On 2026-11-22 the pistol's and AR-15's tracer and impact were switched by hand (Alex's request) from the greybox `Tracer` and `ImpactSparks` to these; the greybox ones are still in `Prefabs/Weapons/`. The flash, the impact's pop and the tracer use HDR material colours above 1 so bloom catches them.
 
@@ -145,6 +147,10 @@ Under [Assets/_Project/Scripts/Combat/](../../Assets/_Project/Scripts/Combat/):
 - `StartingLoadout.cs`, `MovingTarget.cs`, `Knockback.cs`: Scene loadout, moving practice dummy, shared explosion/shove math.
 - `Assets/_Project/Scripts/Core/IDamageable.cs`: Shared host-only damage interface.
 - Editor setup: [ShootingLaneSetup.cs](../../Assets/_Project/Editor/Lanes/ShootingLaneSetup.cs).
+
+## Pistol reload verification
+
+On 2026-11-28, an Editor host and a joining Windows player took turns reloading in WeaponTest over local transport. Both played the two magazine sounds on a top-up and one additional slide sound on an empty reload. In the 36 fps recording, the magazine sounds landed on the same frames for both variants and the empty reload’s slide sound began on the first frame of its return. Switching weapons after seating the magazine cancelled the slide cue on both players and left the pistol empty. [In-game recording with audio](../proof/pistol_reload_2026-11-28.mp4).
 
 ## Known limitations
 
