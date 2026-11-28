@@ -136,6 +136,9 @@ namespace CloseTheDeal.Combat
         [Tooltip("How long a reload takes, in seconds. The gun can't fire during it; switching guns cancels it.")]
         [Min(0.1f)] public float ReloadSeconds = 1.4f;
 
+        [Tooltip("The left hand's slide motion after inserting a magazine into an empty gun. With a clip assigned, topping up plays just the magazine change. Leave empty for this gun's usual reload finish.")]
+        public AnimationClip EmptyReloadRack;
+
         [Tooltip("How long after switching to this gun it can first fire, in seconds.")]
         [Min(0f)] public float EquipSeconds = 0.35f;
 

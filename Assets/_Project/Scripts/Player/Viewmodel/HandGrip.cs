@@ -71,6 +71,7 @@ namespace CloseTheDeal.Player
 
         /// <summary>This arm's hand bone.</summary>
         public Transform Hand => _hand;
+        internal Quaternion KnuckleFrame => _knuckleFrame;
 
         static readonly HumanBodyBones[] TriggerBones =
         {

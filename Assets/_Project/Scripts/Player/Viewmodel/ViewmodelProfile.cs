@@ -126,6 +126,19 @@ namespace CloseTheDeal.Player
         [Tooltip("How much the left hand comes up to push the new magazine in. 0 = the magazine goes in on its own and the left hand stays where it was; 1 = the hand comes all the way to the bottom of the grip.")]
         [Range(0f, 1f)] public float ReloadHandReach = 1f;
 
+        [Header("Empty pistol reload")]
+        [Tooltip("The left hand model used for an empty pistol reload. Its origin is the middle knuckle.")]
+        public Transform RackHandModel;
+
+        [Tooltip("Character meshes with both grip hands removed and the sleeves fitted to the wrists, in the same order as the arms template.")]
+        public Mesh[] RackBodyMeshes;
+
+        [Tooltip("Where the pistol moves for the slide pull, in metres from its resting place. Left brings the rear of the pistol closer to the reaching hand.")]
+        public Vector3 RackShift = new(-0.07f, 0.01f, -0.015f);
+
+        [Tooltip("How the pistol turns for the slide pull, in degrees of pitch, yaw and roll. Turning the muzzle right shows the rear of the slide to the left hand.")]
+        public Vector3 RackTurn = new(-12f, 34f, 14f);
+
         [Header("Body view (looking out of the real body)")]
         [Tooltip("How much of the head QUICK movement the eye takes in the body view: the bob of each step and the jolt of a hit. 0 = none, a gliding eye (most comfortable); 1 = all of it (most likely to make people feel sick). Slow movement, like leaning into a run or looking at the floor, is always followed in full.")]
         [Range(0f, 1f)] public float BodyViewHeadFollow = 0.08f;

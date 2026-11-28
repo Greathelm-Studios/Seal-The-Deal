@@ -229,7 +229,7 @@ namespace CloseTheDeal.Editor.Greybox
             GreyboxSceneSetup.SetReference(serialized, "_foldedUpperArm", FindDeep(model.transform, FoldedUpperArmBone));
             GreyboxSceneSetup.SetReference(serialized, "_idle", Clip(clips, IdleClip));
             GreyboxSceneSetup.SetReference(serialized, "_supportTarget", support);
-            (Mesh[] withOwnHand, Mesh[] withoutOwnHand) = CutRightHand(modelPrefab);
+            (Mesh[] withOwnHand, Mesh[] withoutOwnHand) = CutHand(modelPrefab, false);
             SetMeshes(serialized.FindProperty("_withOwnHand"), withOwnHand);
             SetMeshes(serialized.FindProperty("_withoutOwnHand"), withoutOwnHand);
             if (!WireGrip(serialized, "_grip", model.transform, false) || !WireGrip(serialized, "_supportGrip", model.transform, true))
@@ -363,7 +363,7 @@ namespace CloseTheDeal.Editor.Greybox
         /// of being dragged into flaps when the hand turns round the grip. The jacket keeps all its triangles:
         /// cutting its hand triangles opened the sleeve's end.
         /// </summary>
-        static (Mesh[] with, Mesh[] without) CutRightHand(GameObject character)
+        static (Mesh[] with, Mesh[] without) CutHand(GameObject character, bool left)
         {
             var renderers = new List<SkinnedMeshRenderer>();
             var handMasks = new List<bool[]>();
@@ -374,7 +374,9 @@ namespace CloseTheDeal.Editor.Greybox
             {
                 Mesh mesh = skinned.sharedMesh;
                 Transform[] bones = skinned.bones;
-                Transform hand = System.Array.Find(bones, b => b != null && b.name == ArmBone(false, "Hand"));
+                if (left && (mesh == null || !mesh.name.EndsWith("_NoRightHand", System.StringComparison.Ordinal)))
+                    continue;
+                Transform hand = System.Array.Find(bones, b => b != null && b.name == ArmBone(left, "Hand"));
                 int forearm = hand != null ? System.Array.IndexOf(bones, hand.parent) : -1;
                 if (mesh == null || forearm < 0)
                     continue;
@@ -424,7 +426,16 @@ namespace CloseTheDeal.Editor.Greybox
                     int forearm = forearms[i], handIndex = hands[i];
                     reshape = cut => FitSleeveEnd(cut, forearm, handIndex);
                 }
-                without[i] = SaveCut(mesh, mesh.name + "_NoRightHand", keep, handMasks[i], forearms[i], reshape);
+                string name = left ? mesh.name.Replace("_NoRightHand", "_NoHands") : mesh.name + "_NoRightHand";
+                string path = ArmMeshFolder + "/" + name + ".asset";
+                if (left && !GeneratedAssetGuard.MayOverwrite(path))
+                {
+                    without[i] = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+                    continue;
+                }
+                without[i] = SaveCut(mesh, name, keep, handMasks[i], forearms[i], reshape);
+                if (left && without[i] != null)
+                    GeneratedAssetGuard.MarkGenerated(without[i]);
             }
             return (with, without);
         }
@@ -627,6 +638,51 @@ namespace CloseTheDeal.Editor.Greybox
             list.arraySize = meshes.Length;
             for (int i = 0; i < meshes.Length; i++)
                 list.GetArrayElementAtIndex(i).objectReferenceValue = meshes[i];
+        }
+
+        [MenuItem("Seal the Deal/Art/Fit Pistol Reload Hand")]
+        public static void FitPistolReloadHand()
+        {
+            var profile = AssetDatabase.LoadAssetAtPath<ViewmodelProfile>(ProfilePath);
+            var template = AssetDatabase.LoadAssetAtPath<ViewmodelArms>(ArmsPrefabPath);
+            if (profile == null || template == null)
+                return;
+
+            GameObject character = PrefabUtility.LoadPrefabContents(CharacterModelPath);
+            try
+            {
+                foreach (SkinnedMeshRenderer skin in character.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                {
+                    int slot = System.Array.IndexOf(template.WithOwnHand, skin.sharedMesh);
+                    if (slot >= 0)
+                        skin.sharedMesh = template.WithoutOwnHand[slot];
+                }
+                var cuts = CutHand(character, true);
+                if (profile.RackBodyMeshes == null || profile.RackBodyMeshes.Length == 0)
+                {
+                    var meshes = new Mesh[template.WithoutOwnHand.Length];
+                    for (int i = 0; i < meshes.Length; i++)
+                    {
+                        int slot = System.Array.IndexOf(cuts.with, template.WithoutOwnHand[i]);
+                        if (slot < 0 || cuts.without[slot] == null)
+                            throw new System.InvalidOperationException("Missing left sleeve cut for " + template.WithoutOwnHand[i].name);
+                        meshes[i] = cuts.without[slot];
+                    }
+                    profile.RackBodyMeshes = meshes;
+                }
+                if (profile.RackHandModel == null)
+                {
+                    var rifle = AssetDatabase.LoadAssetAtPath<HeldWeapon>("Assets/_Project/Prefabs/Weapons/Held/AR15_Held.prefab");
+                    if (rifle != null)
+                        profile.RackHandModel = rifle.ToHold().Model.Find(PlayerHeldWeapon.SupportHandName);
+                }
+                EditorUtility.SetDirty(profile);
+                AssetDatabase.SaveAssetIfDirty(profile);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(character);
+            }
         }
 
         static bool IsArmBone(string boneName)
