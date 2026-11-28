@@ -133,11 +133,11 @@ namespace CloseTheDeal.Player
         [Tooltip("Character meshes with both grip hands removed and the sleeves fitted to the wrists, in the same order as the arms template.")]
         public Mesh[] RackBodyMeshes;
 
-        [Tooltip("Where the pistol moves for the slide pull, in metres from its resting place. Left brings the rear of the pistol closer to the reaching hand.")]
-        public Vector3 RackShift = new(-0.07f, 0.01f, -0.015f);
+        [Tooltip("Where the pistol moves for the slide pull, in metres from its resting place. Moving right brings the grip closer to the holding forearm.")]
+        public Vector3 RackShift = new(-0.005f, 0.01f, -0.015f);
 
-        [Tooltip("How the pistol turns for the slide pull, in degrees of pitch, yaw and roll. Turning the muzzle right shows the rear of the slide to the left hand.")]
-        public Vector3 RackTurn = new(-12f, 60f, 14f);
+        [Tooltip("How the pistol turns for the slide pull, in degrees of pitch, yaw and roll. More yaw shows more of the side of the slide and bends the holding wrist further.")]
+        public Vector3 RackTurn = new(-8f, 38f, 8f);
 
         [Header("Body view (looking out of the real body)")]
         [Tooltip("How much of the head QUICK movement the eye takes in the body view: the bob of each step and the jolt of a hit. 0 = none, a gliding eye (most comfortable); 1 = all of it (most likely to make people feel sick). Slow movement, like leaning into a run or looking at the floor, is always followed in full.")]

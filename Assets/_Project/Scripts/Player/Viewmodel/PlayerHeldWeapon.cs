@@ -24,9 +24,7 @@ namespace CloseTheDeal.Player
         const float LeftArmClearX = 0.24f, LeftArmClearY = 0.22f, LeftArmFrontFade = 0.12f;
         const float RemoteCurlDistance = 12f;
         const float RackPulledAt = 0.4f, RackReleasedAt = 0.6f;
-        static readonly Vector3 RackFingers = new Vector3(0.60f, 0f, 0.80f);
-        static readonly Quaternion RackGripRotation = Quaternion.AngleAxis(22f, RackFingers)
-            * Quaternion.LookRotation(RackFingers, Vector3.Cross(RackFingers, Vector3.down));
+        static readonly Vector3 RackPalmContact = new(0.014f, -0.005f, -0.026f);
         public static readonly Vector3 SupportGripCentre = new(0.038f, 0f, -0.033f);
         public const float SupportWristBack = 0.085f;
         const float ReloadPalmLength = 0.07f, ReloadPalmBelow = 0.015f;
@@ -119,6 +117,7 @@ namespace CloseTheDeal.Player
         bool _rackHandShown;
         bool _rackStartedLocked;
         Vector3 _rackGripPoint;
+        Quaternion _rackGripRotation;
         float _rackGripZ;
         float _rackStroke;
         float _rackPalmOffset;
@@ -382,6 +381,7 @@ namespace CloseTheDeal.Player
             AnimationClip clip = _view.ReloadRackClip;
             clip.SampleAnimation(_rackGuide, PlayerViewmodel.ReloadSlideGripAt * clip.length);
             _rackGripPoint = _gun.InverseTransformPoint(_rackPalm.position);
+            _rackGripRotation = Quaternion.Inverse(_gun.rotation) * _rackPalm.rotation;
             _rackGripZ = _slide.parent.InverseTransformPoint(_rackPalm.position).z;
             clip.SampleAnimation(_rackGuide, PlayerViewmodel.ReloadSlideReleaseAt * clip.length);
             _rackStroke = Mathf.Max(0f, _rackGripZ - _slide.parent.InverseTransformPoint(_rackPalm.position).z);
@@ -703,10 +703,14 @@ namespace CloseTheDeal.Player
             if (!inBodyView && reloadHand > 0f && _view.ReloadRackBlend > 0f && _slide != null)
             {
                 Vector3 grip = wrist + gunRotation * (_rackGripPoint * _gun.lossyScale.x - _gripPosition);
-                Vector3 supportWrist = grip + gunRotation * RackGripRotation * RackWristOffset();
+                Vector3 supportWrist = grip + gunRotation * _rackGripRotation * RackWristOffset();
                 wrist += _support.ReachCorrection(supportWrist, SupportStretchBody) * (_view.ReloadRackBlend * reloadHand);
             }
-            _grip.Reach(wrist, gunRotation * _gripRotation, look * elbowHint, curlFingers);
+            Quaternion gripTurn = gunRotation * _gripRotation;
+            Vector3 gripElbow = look * elbowHint;
+            if (_view.ReloadRackBlend > 0f)
+                gripElbow = Vector3.Lerp(gripElbow, gripTurn * Vector3.back, _view.ReloadRackBlend * _view.ReloadPose);
+            _grip.Reach(wrist, gripTurn, gripElbow, curlFingers);
 
             // Seat the weapon on the actual hand transform so it never floats if steep pitch exceeds arm reach.
             _gun.SetPositionAndRotation(_grip.Hand.position - gunRotation * _gripPosition, gunRotation);
@@ -784,7 +788,7 @@ namespace CloseTheDeal.Player
             if (rack > 0f && _slide != null)
             {
                 Vector3 back = _slide.parent.TransformVector(Vector3.back * _rackPalmOffset);
-                Quaternion palmDown = gunRotation * RackGripRotation;
+                Quaternion palmDown = _rackPalm.rotation;
                 wrist = Vector3.Lerp(wrist, _rackPalm.position + back + palmDown * RackWristOffset(), rack);
                 palmUp = Quaternion.Slerp(palmUp, palmDown, rack);
             }
@@ -795,7 +799,7 @@ namespace CloseTheDeal.Player
         }
 
         Vector3 RackWristOffset() => _rackHandShown
-            ? -(SupportGripCentre + Vector3.forward * SupportWristBack) * _gun.lossyScale.x
+            ? -(RackPalmContact + Vector3.forward * SupportWristBack) * _gun.lossyScale.x
             : Vector3.back * ReloadPalmLength;
 
         void KeepLeftArmClear(Vector3 eye, Quaternion look)
