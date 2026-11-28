@@ -16,23 +16,26 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 root = make_empty("PistolReloadRack")
 palm = make_empty("RackPalm", root)
 
-# Fractions of the existing reload, in the resting pistol's space (right, up, forward).
-# The arm solver follows the moving slide from contact until release.
+# Frames at 100 fps in pistol space (right, up, forward). The gripped palm drives the slide.
 poses = [
     (0,   (0.000, -0.049, -0.030)),
-    (60,  (0.000, -0.049, -0.030)),
-    (66,  (-0.037, 0.012, -0.074)),
-    (70,  (-0.026, 0.063, -0.057)),
-    (74,  (0.000, 0.074, -0.028)),
+    (66,  (0.000, -0.049, -0.030)),
+    (74,  (-0.040, 0.025, -0.071)),
+    (81,  (-0.020, 0.072, -0.045)),
     (85,  (0.000, 0.074, -0.028)),
-    (89,  (-0.030, 0.090, -0.041)),
-    (95,  (-0.083, 0.042, -0.070)),
-    (100, (-0.095, -0.006, -0.081)),
+    (89,  (0.000, 0.074, -0.028)),
+    (95,  (0.000, 0.074, -0.035)),
+    (105, (0.000, 0.074, -0.059)),
+    (111, (0.000, 0.074, -0.068)),
+    (116, (0.000, 0.074, -0.068)),
+    (121, (-0.026, 0.090, -0.079)),
+    (129, (-0.078, 0.050, -0.091)),
+    (136, (-0.095, -0.006, -0.099)),
 ]
 
 scene = bpy.context.scene
 scene.name = "PistolReloadRack"
-scene.frame_start, scene.frame_end = 0, 100
+scene.frame_start, scene.frame_end = poses[0][0], poses[-1][0]
 scene.render.fps = 100
 for frame, (right, up, forward) in poses:
     palm.location = (-right, -forward, up)

@@ -14,7 +14,7 @@ The target is **tight gunplay for fast movement** (owner, 2026-11-12): the first
 The crosshair moves with the kick and the shot goes where it points. On top of the pattern there is a small random stray that builds through a burst (at most 0.7° on the AR-15, 0.6° on the pistol when tapped faster than about three a second) and only settles once the trigger has rested for the pattern's reset time; it is zero on a rested first shot.
 
 The shooter sees the shot at once: muzzle flash, tracer, view kick, the round gone from the magazine.
-The held gun uses its own model when one is assigned. The shooter sees the weapon kick and everyone sees the pistol slide cycle on each shot. A pistol top-up changes the magazine. A reload started at zero adds a left-hand slide pull and release within the same 1.1 seconds. See [VIEWMODEL.md](VIEWMODEL.md).
+The held gun uses its own model when one is assigned. The shooter sees the weapon kick and everyone sees the pistol slide cycle on each shot. A pistol top-up changes the magazine in 1.10 seconds. Starting empty takes 1.36 seconds with the added left-hand slide pull, hold and release. See [VIEWMODEL.md](VIEWMODEL.md).
 Every player sees each shot's **muzzle flash** at the gun's barrel: a star-shaped fireball, a flame tongue and short side petals for about two frames, a warm light on the walls and hands, a few sparks, and a little grey smoke that hangs and drifts for about a second.
 The **tracer** is a short glowing streak (5 m) that flies from the muzzle to where the shot landed at 280 m/s; the hit itself is still instant.
 Where a shot hits the building or furniture there is a pop, sparks, dust and stone chips thrown off the surface, and a **bullet hole** stays on it (on furniture it moves with it). The last 128 holes are kept. The hit itself is the host's call; when the host agrees, the shooter gets a hit confirmation (and hit marker) and, on a kill, a separate kill confirmation.
@@ -120,7 +120,7 @@ Find the local player's `WeaponHolder` and `Health` on `PlayerMotor.Local`.
 | Health / Death | `HealthChanged`, `Died`, `Respawned`, `IsDead`, `SecondsUntilRespawn` | Host |
 | Crosshair spread | `WeaponHolder.CurrentSpreadDegrees` | Owner |
 
-**Sounds.** `CombatSounds` plays the magazine-out and magazine-in clips at 15% and 60% of the reload. On the pistol the slide clip plays at release, 85% through an empty reload. The rifle plays its existing finish cue on every reload. Other effects include positional shots, impacts, dry fire, draw and glass shatter, and local hurt, death, respawn and HUD feedback.
+**Sounds.** `CombatSounds` plays the magazine-out and magazine-in clips at 15% and 60% of the regular magazine-change time. On the pistol the slide clip plays when the hand releases, 1.16 seconds into the empty reload. The rifle plays its existing finish cue on every reload. Other effects include positional shots, impacts, dry fire, draw and glass shatter, and local hurt, death, respawn and HUD feedback.
 
 - **Pistol audio (2026-11-28, mono 48 kHz WAVs; measured and QA-checked, not yet listened to by a human in Play Mode):**
   - `Weapon_PistolShot.wav`: layered `lumina-sfx` design (`pistol-9mm`, `arcade-sidearm-dry-paper-target-report`, `small-door-latch-close` slide snap; CC0-1.0 recordings by TheGreenEyedGhost, fthgurdy, chewiesmissus on Freesound).
@@ -152,7 +152,7 @@ Under [Assets/_Project/Scripts/Combat/](../../Assets/_Project/Scripts/Combat/):
 
 ## Pistol reload verification
 
-On 2026-11-28, an Editor host and a separate Windows development player joined WeaponTest over local transport. Both played the two magazine sounds on a top-up and one additional slide sound on an empty reload. This also held when the joining player fired and reloaded. A switch after the magazine seated cut off the slide cue on both machines and left the pistol empty. [In-game recording with audio](../proof/pistol_reload_2026-11-28.mp4).
+On 2026-11-28, an Editor host and a joining Windows player took turns reloading in WeaponTest over local transport. Both played the two magazine sounds on a top-up and one additional slide sound on an empty reload. In the 36 fps recording, the magazine sounds landed on the same frames for both variants and the empty reload’s slide sound began on the first frame of its return. Switching weapons after seating the magazine cancelled the slide cue on both players and left the pistol empty. [In-game recording with audio](../proof/pistol_reload_2026-11-28.mp4).
 
 ## Known limitations
 

@@ -46,7 +46,7 @@ MonoBehaviour:
   - {fileID: 4300000, guid: b4926ff5dd8802942aafcabcccedb306, type: 2}
   - {fileID: 4300000, guid: c3d494806fe8a5e4eb6795fe262863d7, type: 2}
   RackShift: {x: -0.07, y: 0.01, z: -0.015}
-  RackTurn: {x: -12, y: 34, z: 14}
+  RackTurn: {x: -12, y: 60, z: 14}
   BodyViewHeadFollow: 0.08
   BodyViewSmoothing: 0.22
   BodyViewForward: 0.065

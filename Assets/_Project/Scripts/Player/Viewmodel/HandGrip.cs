@@ -223,6 +223,13 @@ namespace CloseTheDeal.Player
             _stretched = false;
         }
 
+        internal Vector3 ReachCorrection(Vector3 target, float maxStretch)
+        {
+            Vector3 fromShoulder = target - _upperArm.position;
+            float armLength = _upperArm.TransformVector(_lowerRest).magnitude + _lowerArm.TransformVector(_handRest).magnitude;
+            return Vector3.ClampMagnitude(fromShoulder, armLength * MaximumReachShare * maxStretch) - fromShoulder;
+        }
+
         void SolveArmBones(Vector3 target, Vector3 elbowToward, float maxStretch = 1f)
         {
             Relax();

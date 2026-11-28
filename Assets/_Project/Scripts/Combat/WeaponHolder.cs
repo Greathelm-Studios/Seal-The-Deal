@@ -429,9 +429,10 @@ namespace CloseTheDeal.Combat
             _dryClickPending = false;
             _reloadConfirmed = false;
             _state = WeaponState.Reloading;
-            _stateEndsAt = Time.time + weapon.ReloadSeconds;
-            _stateDuration = weapon.ReloadSeconds;
-            NotifyReloadStarted(weapon.ReloadSeconds, rounds == 0);
+            bool fromEmpty = rounds == 0;
+            _stateDuration = weapon.ReloadDuration(fromEmpty);
+            _stateEndsAt = Time.time + _stateDuration;
+            NotifyReloadStarted(_stateDuration, fromEmpty);
             ServerReload((byte)_localActive, ++_ownerReloadRequest);
             return true;
         }
@@ -917,8 +918,10 @@ namespace CloseTheDeal.Combat
             _hostReloadRequest = request;
 
             _hostReloading = true;
-            _hostReloadDoneTick = TimeManager.Tick + TimeManager.TimeToTicks(weapon.ReloadSeconds);
-            RpcReloadStarted(weapon.ReloadSeconds, _hostAmmo[slot] == 0);
+            bool fromEmpty = _hostAmmo[slot] == 0;
+            float seconds = weapon.ReloadDuration(fromEmpty);
+            _hostReloadDoneTick = TimeManager.Tick + TimeManager.TimeToTicks(seconds);
+            RpcReloadStarted(seconds, fromEmpty);
         }
 
         [ServerRpc]

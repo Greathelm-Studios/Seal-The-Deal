@@ -85,18 +85,18 @@ namespace CloseTheDeal.Player
         [Tooltip("How long the gun takes to settle after a shot, in seconds. Shorter reads as a light, snappy gun.")]
         [Min(0.01f)] public float KickRecoverSeconds = 0.2f;
 
-        [Header("Slide (a pistol's top moving back on each shot, seen by everyone, and racked on an empty click and after a reload)")]
-        [Tooltip("How far the slide snaps back on a shot, in metres of the gun's own size. 0 = the slide never moves. A real pistol's goes back about a sixth of its length.")]
+        [Header("Pistol slide")]
+        [Tooltip("How far the slide moves on a shot or an empty click, in metres of the gun’s own size. Higher gives a longer stroke. The empty-reload animation sets the distance the hand pulls it.")]
         [Range(0f, 0.06f)] public float SlideTravel = 0.024f;
 
         [Tooltip("How long the slide takes to come forward again, in seconds. Keep it shorter than the time between shots or a fast trigger finger sees it stuck back.")]
         [Range(0.02f, 0.3f)] public float SlideReturnSeconds = 0.075f;
 
-        [Tooltip("How long the slide takes to be pulled back, held and let go when it is racked at the end of a reload, in seconds. A click on an empty magazine pulls it back at the same speed and it stays back until the reload lets it go. Longer reads as a slow, deliberate pull; shorter as a flick.")]
+        [Tooltip("How long the stand-in pistol takes to pull and release the slide, in seconds. Raising it also slows the pull on an empty click. A pistol with an empty-reload animation uses that clip for its hand motion.")]
         [Range(0.08f, 0.8f)] public float SlideRackSeconds = 0.26f;
 
         [Header("Reload")]
-        [Tooltip("How long the reload move lasts when no gun from the weapon system is held, in seconds. A real gun's reload lasts as long as the gun's own Reload seconds.")]
+        [Tooltip("How long the stand-in gun takes to reload, in seconds. Raising it slows that reload.")]
         [Min(0.1f)] public float ReloadSeconds = 1.2f;
 
         [Tooltip("Where the gun moves to while it is held up for the reload, in metres from its resting place: right, up, forward. Up and toward the middle brings the grip, the magazine and the left hand into view; too low and the whole reload happens below the bottom of the screen.")]
@@ -137,7 +137,7 @@ namespace CloseTheDeal.Player
         public Vector3 RackShift = new(-0.07f, 0.01f, -0.015f);
 
         [Tooltip("How the pistol turns for the slide pull, in degrees of pitch, yaw and roll. Turning the muzzle right shows the rear of the slide to the left hand.")]
-        public Vector3 RackTurn = new(-12f, 34f, 14f);
+        public Vector3 RackTurn = new(-12f, 60f, 14f);
 
         [Header("Body view (looking out of the real body)")]
         [Tooltip("How much of the head QUICK movement the eye takes in the body view: the bob of each step and the jolt of a hit. 0 = none, a gliding eye (most comfortable); 1 = all of it (most likely to make people feel sick). Slow movement, like leaning into a run or looking at the floor, is always followed in full.")]

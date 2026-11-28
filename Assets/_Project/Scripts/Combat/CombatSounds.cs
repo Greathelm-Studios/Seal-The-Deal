@@ -132,7 +132,7 @@ namespace CloseTheDeal.Combat
         void OnReloadFinished()
         {
             if (_reloadWeapon != null)
-                PlayReloadStages(1f);
+                PlayReloadStages(_reloadSeconds);
         }
 
         /// <summary>Plays the reload's three stages at their share of the reload time. Idle unless a reload is running.</summary>
@@ -147,17 +147,17 @@ namespace CloseTheDeal.Combat
                 return;
             }
 
-            PlayReloadStages((Time.time - _reloadStart) / _reloadSeconds);
+            PlayReloadStages(Time.time - _reloadStart);
         }
 
-        void PlayReloadStages(float progress)
+        void PlayReloadStages(float elapsed)
         {
             Vector3 hands = transform.position + Vector3.up * 1.3f;
-            if (_reloadStage == 0 && progress >= MagazineOutAt)
+            if (_reloadStage == 0 && elapsed >= MagazineOutAt * _reloadWeapon.ReloadSeconds)
                 PlayStage(_reloadWeapon.MagazineOutSound, hands);
-            if (_reloadStage == 1 && progress >= MagazineInAt)
+            if (_reloadStage == 1 && elapsed >= MagazineInAt * _reloadWeapon.ReloadSeconds)
                 PlayStage(_reloadWeapon.MagazineInSound, hands);
-            if (_reloadStage == 2 && progress >= PlayerViewmodel.ReloadSlideReleaseAt)
+            if (_reloadStage == 2 && elapsed >= PlayerViewmodel.ReloadSlideReleaseAt * _reloadSeconds)
             {
                 if (_playReloadEnd)
                     PlayStage(_reloadWeapon.ReloadEndSound, hands);

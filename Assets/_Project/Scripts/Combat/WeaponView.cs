@@ -406,7 +406,7 @@ namespace CloseTheDeal.Combat
                 return;
 
             if (weapon.EmptyReloadRack != null)
-                _viewmodel.ReloadPistol(seconds, _holder.ReloadStartedEmpty ? weapon.EmptyReloadRack : null);
+                _viewmodel.ReloadPistol(seconds, weapon.ReloadSeconds, _holder.ReloadStartedEmpty ? weapon.EmptyReloadRack : null);
             else if (_holder.IsOwner)
                 _viewmodel.Reload(seconds);
         }

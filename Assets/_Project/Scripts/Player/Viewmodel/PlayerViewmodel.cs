@@ -28,7 +28,7 @@ namespace CloseTheDeal.Player
         const float ReloadHandGoneAt = 0.76f;
         const float ReloadRackAt = 0.80f;
         const float ReloadLowerAt = 0.84f;
-        internal const float ReloadSlideGripAt = 0.74f;
+        internal const float ReloadSlideGripAt = 0.625f;
         internal const float ReloadSlideReleaseAt = 0.85f;
         const float ReloadSlideHandGoneAt = 0.97f;
         const float ReloadNewMagazineRise = 0.12f;
@@ -96,6 +96,7 @@ namespace CloseTheDeal.Player
         float _kickSide = 1f;
         float _reloadElapsed = -1f;
         float _reloadSeconds;
+        float _magazineSeconds;
         float _reloadFade = 1f;
         bool _reloadCancelled;
         bool _reloadRacked;
@@ -103,6 +104,7 @@ namespace CloseTheDeal.Player
         internal float ReloadProgress { get; private set; }
         internal float ReloadRackBlend { get; private set; }
         internal float ReloadFade => _reloadFade;
+        internal float SecondsSinceSlideRelease => _reloadElapsed - _reloadSeconds * ReloadSlideReleaseAt;
         internal Vector3 ReloadOffset { get; private set; }
         internal Quaternion ReloadRotation { get; private set; } = Quaternion.identity;
         float _reloadRaise;
@@ -274,15 +276,15 @@ namespace CloseTheDeal.Player
         public void Reload(float seconds = 0f)
         {
             if (_active)
-                StartReload(seconds, null, true);
+                StartReload(seconds, seconds, null, true);
         }
 
-        internal void ReloadPistol(float seconds, AnimationClip rackClip)
+        internal void ReloadPistol(float seconds, float magazineSeconds, AnimationClip rackClip)
         {
-            StartReload(seconds, rackClip, rackClip != null);
+            StartReload(seconds, magazineSeconds, rackClip, rackClip != null);
         }
 
-        void StartReload(float seconds, AnimationClip rackClip, bool moveSlide)
+        void StartReload(float seconds, float magazineSeconds, AnimationClip rackClip, bool moveSlide)
         {
             if (_profile == null || (IsReloading && !_reloadCancelled))
                 return;
@@ -292,6 +294,7 @@ namespace CloseTheDeal.Player
             if (rackClip != null && _body != null)
                 _body.PrepareReloadRack();
             _reloadSeconds = seconds > 0f ? seconds : _profile.ReloadSeconds;
+            _magazineSeconds = magazineSeconds > 0f ? magazineSeconds : _reloadSeconds;
             _reloadElapsed = 0f;
             _reloadRacked = !moveSlide;
         }
@@ -617,31 +620,32 @@ namespace CloseTheDeal.Player
 
             ReloadProgress = t;
             float fade = _reloadFade;
+            float magazine = _reloadElapsed / _magazineSeconds;
 
-            _reloadRaise = SnapUp(Mathf.Clamp01(t / ReloadRaisedAt), _profile.ReloadOvershoot)
+            _reloadRaise = SnapUp(Mathf.Clamp01(magazine / ReloadRaisedAt), _profile.ReloadOvershoot)
                 * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(manualRack ? ReloadSlideReleaseAt : ReloadLowerAt, 1f, t)))
                 * fade;
-            _reloadFlick = Jolt(Mathf.InverseLerp(ReloadMagazineFreeAt, ReloadMagazineGoneAt, t)) * fade;
-            _reloadBump = Jolt(Mathf.InverseLerp(ReloadSeatedAt - 0.01f, ReloadHandGoneAt, t)) * fade;
+            _reloadFlick = Jolt(Mathf.InverseLerp(ReloadMagazineFreeAt, ReloadMagazineGoneAt, magazine)) * fade;
+            _reloadBump = Jolt(Mathf.InverseLerp(ReloadSeatedAt - 0.01f, ReloadHandGoneAt, magazine)) * fade;
 
             float length = _held != null ? _held.MagazineLength : _profile.ReloadMagazineLength;
-            if (t < ReloadNewMagazineAt)
+            if (magazine < ReloadNewMagazineAt)
             {
                 // Thrown out along the grip by the flick, then it drops.
-                float slid = Mathf.InverseLerp(ReloadMagazineFreeAt, ReloadMagazineOutAt, t);
-                float fallen = Mathf.InverseLerp(ReloadMagazineOutAt, ReloadMagazineGoneAt, t);
+                float slid = Mathf.InverseLerp(ReloadMagazineFreeAt, ReloadMagazineOutAt, magazine);
+                float fallen = Mathf.InverseLerp(ReloadMagazineOutAt, ReloadMagazineGoneAt, magazine);
                 ReloadMagazineOut = slid * slid * fade;
                 ReloadMagazineAway = fallen * ReloadMagazineThrow * fade;
                 ReloadMagazineDrop = fallen * fallen * _profile.ReloadMagazineFall * fade;
-                ReloadMagazineShown = t < ReloadMagazineGoneAt || _reloadCancelled;
+                ReloadMagazineShown = magazine < ReloadMagazineGoneAt || _reloadCancelled;
                 ReloadHandBelow = ReloadNewMagazineRise + length;
             }
             else
             {
                 // The new one comes up the line of the grip in the left hand and is pushed home.
-                float pushed = Mathf.InverseLerp(ReloadPushAt, ReloadSeatedAt, t);
+                float pushed = Mathf.InverseLerp(ReloadPushAt, ReloadSeatedAt, magazine);
                 ReloadMagazineOut = (1f - pushed * pushed) * fade;
-                ReloadMagazineAway = (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(ReloadNewMagazineAt, ReloadPushAt, t))) * ReloadNewMagazineRise * fade;
+                ReloadMagazineAway = (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(ReloadNewMagazineAt, ReloadPushAt, magazine))) * ReloadNewMagazineRise * fade;
                 ReloadMagazineDrop = 0f;
                 ReloadMagazineShown = true;
                 ReloadHandBelow = ReloadMagazineAway + ReloadMagazineOut * length;
@@ -649,10 +653,11 @@ namespace CloseTheDeal.Player
 
             float leaveAt = manualRack ? ReloadSlideReleaseAt : ReloadHandLeavesAt;
             float goneAt = manualRack ? ReloadSlideHandGoneAt : ReloadHandGoneAt;
-            ReloadHand = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(ReloadHandComesAt, ReloadNewMagazineAt, t))
+            ReloadHand = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(ReloadHandComesAt, ReloadNewMagazineAt, magazine))
                 * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(leaveAt, goneAt, t)))
                 * fade * _profile.ReloadHandReach;
-            ReloadRackBlend = manualRack ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(ReloadSeatedAt, ReloadSlideGripAt, t)) : 0f;
+            float seated = ReloadSeatedAt * _magazineSeconds / _reloadSeconds;
+            ReloadRackBlend = manualRack ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(seated, ReloadSlideGripAt, t)) : 0f;
             Vector3 shift = _held != null ? _held.ReloadShift : _profile.ReloadShift;
             Quaternion turn = Quaternion.Euler(_held != null ? _held.ReloadTurn : _profile.ReloadTurn);
             if (ReloadRackBlend > 0f)
