@@ -34,6 +34,18 @@ namespace CloseTheDeal.Editor.FloorRace
             ("Pistol", 3), ("AR15", 2), ("GrenadeCase", 1), ("FireExtinguisher", 1), ("WetFloorSign", 1)
         };
 
+        /// <summary>Headless rebuild: -executeMethod CloseTheDeal.Editor.FloorRace.FloorRaceSceneSetup.BuildFromCommandLine. Exits 1 on any problem.</summary>
+        public static void BuildFromCommandLine()
+        {
+            string result = BuildAndSave();
+            bool failed = result.Contains(" problem");
+            if (failed)
+                Debug.LogError(result);
+            else
+                Debug.Log(result);
+            EditorApplication.Exit(failed ? 1 : 0);
+        }
+
         [MenuItem("Seal the Deal/Floor Race/Build Scene")]
         static void BuildFromMenu()
         {

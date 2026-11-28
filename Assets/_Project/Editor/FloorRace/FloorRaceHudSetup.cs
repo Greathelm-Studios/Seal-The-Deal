@@ -15,10 +15,10 @@ namespace CloseTheDeal.Editor.FloorRace
         const string TokensPath = "Assets/_Project/UI/Tokens/UiTokens.asset";
         const string PlatePath = "Assets/_Project/UI/Kit/Plate.prefab";
         const float Margin = 24f, Pad = 16f;
-        const float FloorWidth = 280f, FloorHeight = 76f;
-        const float GoalWidth = 460f, GoalHeight = 76f;
-        const float CashWidth = 460f, CashHeight = 44f;
-        const float TrackerBottom = 116f;
+        const float BlockWidth = 460f, BlockHeight = 88f, BlockInset = 8f;
+        const float TileSize = BlockHeight - 2f * BlockInset;
+        const float NumberSize = 44f;
+        const float CashWidth = BlockWidth, CashHeight = 44f;
         const float TitleSize = 64f;
 
         public static bool AddToOpenScene()
@@ -44,17 +44,35 @@ namespace CloseTheDeal.Editor.FloorRace
             RectTransform root = UiKitAssets.Node(holder, "Root");
             UiKitAssets.Stretch(root);
 
-            // Top centre, where the match HUD's clock sits in the tower mode; this mode has no clock.
-            RectTransform floor = Plate(plate, root, "Floor", new Vector2(0.5f, 1f), new Vector2(0f, -18f), new Vector2(FloorWidth, FloorHeight));
-            TMP_Text floorText = UiKitAssets.Label(floor, "Number", 0f, 8f, FloorWidth, 36f, "FLOOR 1 / 10", tokens.Item, tokens.Navy, TextAlignmentOptions.Midline);
-            TMP_Text roomText = UiKitAssets.Label(floor, "Room", 0f, 46f, FloorWidth, 20f, "", tokens.Caption, tokens.Ink3, TextAlignmentOptions.Midline);
+            // Top left, one block like a lift's floor indicator: the number on a cobalt tile, then the goal and the room.
+            // Opaque so it reads over white walls, bright sky and dark carpet alike.
+            var corner = new Vector2(0f, 1f);
+            var round16 = AssetDatabase.LoadAssetAtPath<Sprite>(UiKitArt.Folder + "/Kit_Round16.png");
+            var round8 = AssetDatabase.LoadAssetAtPath<Sprite>(UiKitArt.Folder + "/Kit_Round8.png");
+            RectTransform block = UiKitAssets.Node(root, "FloorBlock");
+            block.anchorMin = block.anchorMax = block.pivot = corner;
+            block.anchoredPosition = new Vector2(Margin, -Margin);
+            block.sizeDelta = new Vector2(BlockWidth, BlockHeight);
+            UiKitAssets.Img(block, round16, UiTokens.WithAlpha(tokens.Paper, 0.94f));
 
-            // Top right, under the match HUD's briefcase tracker (88 high at -20).
-            RectTransform goal = Plate(plate, root, "Goal", new Vector2(1f, 1f), new Vector2(-Margin, -TrackerBottom), new Vector2(GoalWidth, GoalHeight));
-            UiKitAssets.Label(goal, "Caption", Pad, 10f, GoalWidth - 2f * Pad, 18f, "OBJECTIVE", tokens.Caption, tokens.Ink3);
-            TMP_Text goalText = UiKitAssets.Label(goal, "Line", Pad, 32f, GoalWidth - 2f * Pad, 32f, "", tokens.Item, tokens.Navy);
+            RectTransform tile = UiKitAssets.At(block, "Tile", BlockInset, BlockInset, TileSize, TileSize);
+            UiKitAssets.Img(tile, round8, tokens.Cobalt);
+            UiTypeRole number = tokens.Item;
+            number.Size = NumberSize;
+            number.Tracking = 0f;
+            TMP_Text floorText = UiKitAssets.Label(tile, "Number", 0f, 2f, TileSize, 50f, "1", number, tokens.Paper, TextAlignmentOptions.Midline);
+            floorText.overflowMode = TextOverflowModes.Overflow;
+            TMP_Text countText = UiKitAssets.Label(tile, "Count", 0f, 50f, TileSize, 16f, "OF 10", tokens.Micro, UiTokens.WithAlpha(tokens.Paper, 0.8f), TextAlignmentOptions.Midline);
 
-            RectTransform cash = Plate(plate, root, "Cash", new Vector2(1f, 1f), new Vector2(-Margin, -TrackerBottom - GoalHeight - 8f), new Vector2(CashWidth, CashHeight));
+            float textX = BlockInset + TileSize + Pad;
+            float textWidth = BlockWidth - textX - Pad;
+            TMP_Text goalText = UiKitAssets.Label(block, "Goal", textX, 14f, textWidth, 30f, "", tokens.Item, tokens.Navy);
+            goalText.enableAutoSizing = true;
+            goalText.fontSizeMin = 15f;
+            goalText.fontSizeMax = tokens.Item.Size;
+            TMP_Text roomText = UiKitAssets.Label(block, "Room", textX, 50f, textWidth, 20f, "", tokens.Caption, tokens.Ink3);
+
+            RectTransform cash = Plate(plate, root, "Cash", corner, new Vector2(Margin, -Margin - BlockHeight - 8f), new Vector2(CashWidth, CashHeight));
             TMP_Text cashText = UiKitAssets.Label(cash, "Line", Pad, 6f, CashWidth - 2f * Pad, 32f, "", tokens.Item, tokens.Cobalt);
             CanvasGroup cashGroup = Quiet(cash);
 
@@ -73,6 +91,7 @@ namespace CloseTheDeal.Editor.FloorRace
             UiKitAssets.Set(component, "_match", match);
             UiKitAssets.Set(component, "_root", root.gameObject);
             UiKitAssets.Set(component, "_floorText", floorText);
+            UiKitAssets.Set(component, "_floorCountText", countText);
             UiKitAssets.Set(component, "_roomText", roomText);
             UiKitAssets.Set(component, "_goalText", goalText);
             UiKitAssets.Set(component, "_cashGroup", cashGroup);

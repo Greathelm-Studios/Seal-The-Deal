@@ -416,8 +416,8 @@ namespace CloseTheDeal.Editor.UI
             Transform oldHint = hud.Find("MenuHint");
             Transform readout = hud.Find("KitNetworkReadout");
             Transform oldReadout = hud.Find("NetworkReadout");
-            Check("HUD: the Esc · Menu hint is the kit's key hint and the greybox chip is off",
-                hint != null && hint.KeyText == "Esc" && (oldHint == null || !oldHint.gameObject.activeSelf), hint != null ? hint.KeyText : "missing");
+            Check("HUD: no Esc · Menu hint shows, kit or greybox",
+                (hint == null || !hint.gameObject.activeSelf) && (oldHint == null || !oldHint.gameObject.activeSelf));
             Check("HUD: the network readout is on a kit plate, shown as Show network stats says, the greybox chip off",
                 readout != null && readout.Find("Plate") != null && readout.Find("Plate").gameObject.activeSelf == UiSettings.NetworkStats
                 && (oldReadout == null || !oldReadout.gameObject.activeSelf));

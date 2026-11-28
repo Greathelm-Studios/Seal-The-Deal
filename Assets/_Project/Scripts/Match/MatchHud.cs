@@ -230,12 +230,12 @@ namespace CloseTheDeal.MatchMode
             FirmMember local = FirmMember.Local;
             if (local == null || _match.IsCarrying(local))
                 return;
-            Say(firm == local.Firm ? "Your firm has the briefcase." : "The rival firm has the briefcase. Take it off them.", UiStatusKind.Info);
+            Say(firm == local.Firm ? "Your firm has the briefcase." : "The rival firm has the briefcase.", UiStatusKind.Info);
         }
 
         void OnDropped(int firm)
         {
-            Say("Briefcase dropped. Collect it.", UiStatusKind.Info);
+            Say("Briefcase dropped.", UiStatusKind.Info);
         }
 
         void OnStolen(int byFirm, int fromFirm)

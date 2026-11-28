@@ -69,7 +69,7 @@ Master index of every gameplay, networking, UI, art, and tooling feature in **Se
 | Live-sky title screen and screen transitions | v1 | Current | Compiled; headless check | [UI_TITLE.md](systems/UI_TITLE.md) | `Scripts/UI/Title/` | Not yet played by a person on gamepad or client |
 | UI sound set, join/leave/tip cues, and audio meter | v1 | Current | Compiled; Adam's chosen sounds landed on main | [UI_SOUND.md](systems/UI_SOUND.md) | `Scripts/UI/Sound/` | Verify final levels in live 2v2 |
 | Spatial audio system, Steam Audio HRTF, and wall/floor occlusion | v1 | Current | Compiled only (unheard) | [AUDIO.md](systems/AUDIO.md) | `Scripts/Audio/`, `Plugins/SteamAudio/` | Needs headphone listening pass for voice HRTF + occlusion cutoffs; ship Apache-2.0 licence notice |
-| In-game HUD, menu, and prediction debug overlay | v1 | Current | Compiled; preview captures | [MENU_AND_HUD.md](systems/MENU_AND_HUD.md) | `Scripts/UI/` | Confirm final HUD kit parity on `Lane_Integration` |
+| In-game HUD, menu, and prediction debug overlay | v1 | Current | Compiled; 2026-11-28 floor race HUD pass (top-left cobalt floor block, no Esc hint, network stats off by default, compact down card) seen in headless host captures of FloorRace.unity at 1080p and 720p; not yet approved by Adam | [MENU_AND_HUD.md](systems/MENU_AND_HUD.md) | `Scripts/UI/`, `Scripts/FloorRace/FloorRaceHud.cs` | Adam's review of the new HUD; KitOffice.unity still has the old layout until rebuilt |
 
 ## Art, Lighting and Build
 

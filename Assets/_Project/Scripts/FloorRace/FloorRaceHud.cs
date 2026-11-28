@@ -20,6 +20,7 @@ namespace CloseTheDeal.FloorRace
         [SerializeField] MatchDirector _match;
         [SerializeField] GameObject _root;
         [SerializeField] TMP_Text _floorText;
+        [SerializeField] TMP_Text _floorCountText;
         [SerializeField] TMP_Text _roomText;
         [SerializeField] TMP_Text _goalText;
         [SerializeField] CanvasGroup _cashGroup;
@@ -54,8 +55,10 @@ namespace CloseTheDeal.FloorRace
 
         void OnEnable()
         {
-            if (_race == null || _match == null || _root == null)
+            // A scene built before the floor block had its 'OF 10' line: rebuild it (Floor Race > Build Scene).
+            if (_race == null || _match == null || _root == null || _floorCountText == null)
             {
+                Debug.LogError("[Floor Race] The floor race HUD is missing parts and is switched off. Rebuild the scene: Seal the Deal > Floor Race > Build Scene.", this);
                 enabled = false;
                 return;
             }
@@ -90,7 +93,8 @@ namespace CloseTheDeal.FloorRace
             if (state.Floor != _shownFloor)
             {
                 _shownFloor = state.Floor;
-                _floorText.SetText("FLOOR {0} / {1}", state.Floor, _race.FloorCount);
+                _floorText.SetText("{0}", state.Floor);
+                _floorCountText.SetText("OF {0}", _race.FloorCount);
             }
 
             RefreshRoom();
