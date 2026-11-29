@@ -1,6 +1,6 @@
 # FLOOR_RACE
 
-**Status:** Current · **Last updated:** 2026-11-28
+**Status:** Current · **Last updated:** 2026-11-29
 
 The main game mode, decided by Harvey on 2026-11-22. It is built, and a whole match has been driven by script with a second player watching from a client build. No person has played it yet. What has been checked, and how, is under "Checked so far".
 
@@ -119,7 +119,7 @@ Only one floor is in play at a time. The next floor is built above the old one w
 
 ## HUD
 
-- `FloorRaceHud` adds one block top-left, like a lift's floor indicator: the floor number large on a cobalt tile with "OF 10" under it, then the goal line and the room name on a white strip (opaque, so it reads over walls, sky and carpet). Under it the cash line; over everything the floor-change screen. The down card is one row at the top centre, clear of the crosshair.
+- `FloorRaceHud` draws the floor number and goal top left, the cash line under them, the event band and the floor-change screen. The look (direction C, "graphic cuts"), the ID badge, ammo and let-go band are described in [MENU_AND_HUD.md](MENU_AND_HUD.md) "Floor race HUD".
 - `MatchHud` supplies the pick-up and drop prompts, the countdown, one-off lines and the briefcase marker, which stays off while the briefcase is hidden.
 
 ## Defaults chosen that the spec did not give

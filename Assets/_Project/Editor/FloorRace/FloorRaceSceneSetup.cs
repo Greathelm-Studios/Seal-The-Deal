@@ -87,7 +87,7 @@ namespace CloseTheDeal.Editor.FloorRace
             GameModeLaneSetup.AddMatch();
             AddStartingLoadout(problems);
             // Health, ammo and hit marks; it leaves the pistol-only loadout above alone.
-            ShootingLaneSetup.AddToOpenScene();
+            ShootingLaneSetup.AddToOpenSceneWithOfficeHud();
             PickupsLaneSetup.BuildPromptCanvas();
             AddIntegration(problems);
             // A new scene unloads unused assets; references taken before it would save as "none".
@@ -96,6 +96,7 @@ namespace CloseTheDeal.Editor.FloorRace
                 problems.Add("The Floor Race HUD was not added (see the earlier error).");
             // Moves the match section (the host's Start button) into the kit's in-game menu.
             UiKitSetup.AddToOpenScene();
+            LiftNetworkReadout();
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             string ids = KitOfficeScene.GiveNetworkSceneIds(scene);
@@ -105,6 +106,14 @@ namespace CloseTheDeal.Editor.FloorRace
             return problems.Count == 0
                 ? $"{built}. {ids}"
                 : $"{built} with {problems.Count} {(problems.Count == 1 ? "problem" : "problems")}: {string.Join(" ", problems)} {ids}";
+        }
+
+        static void LiftNetworkReadout()
+        {
+            var menu = Object.FindAnyObjectByType<CloseTheDeal.UI.GameMenu>();
+            var readout = menu != null ? menu.transform.Find("Hud/KitNetworkReadout") as RectTransform : null;
+            if (readout != null)
+                readout.anchoredPosition = new Vector2(36f, 136f);
         }
 
         static FloorRaceProfile EnsureRaceProfile(List<string> problems)

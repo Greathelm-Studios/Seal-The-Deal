@@ -47,6 +47,8 @@ SECTIONS = [
     ("Now (28 Nov): HUD", ["44_hud_v2_floor_block.png", "46_hud_v2_hurt.png", "45_hud_v2_down.png", NOW + "16_hud_kit_1080.png"]),
     ("HUD v3 mockup: Mirror's Edge direction (motion in review/51_*.mp4)", ["51_hud_v3_mirrors_edge_motion_frames.png"]),
     ("HUD v4 mockup: part of the office (motion in review/52_*.mp4)", ["52_hud_v4_office_motion_frames.png"]),
+    ("HUD directions (29 Nov): A tilted into the world, B real objects, C bold graphic cuts",
+     ["57a_hud_direction_a_tilted.png", "57b_hud_direction_b_objects.png", "57c_hud_direction_c_graphic.png"]),
     ("HUD v4 stamps: ink (left) or digital (right) (motion in review/53_*.mp4)",
      ["53_hud_v4_stamps_ink_vs_digital.png", "53_hud_v4_stamps_ink_frames.png", "53_hud_v4_stamps_digital_frames.png"]),
     ("References: Mirror's Edge Catalyst HUD and menus (Interface In Game; stills from its clips)",

@@ -12,8 +12,14 @@ namespace CloseTheDeal.Combat
     [DisallowMultipleComponent]
     public sealed class CombatHud : MonoBehaviour
     {
+        /// <summary>Plate: the kit's frosted plates. Office: the HUD as part of the building (ID badge, gun counter, termination notice).</summary>
+        public enum HudLook : byte { Plate, Office }
+
         [Tooltip("The UI kit's tokens: every colour, type size and motion timing here comes from them.")]
         [SerializeField] UiTokens _tokens;
+
+        [Tooltip("Which HUD this scene was built with. Plate: health shows only after a hit. Office: health always shows on the ID badge, and dying brings up a termination notice.")]
+        [SerializeField] HudLook _look = HudLook.Plate;
 
         [Header("Hit marker")]
         [Tooltip("The four ticks around the crosshair: outline images, then the cores, in the same order.")]
@@ -73,12 +79,43 @@ namespace CloseTheDeal.Combat
         [SerializeField] TMP_Text _downTitle;
         [SerializeField] TMP_Text _downLine;
 
+        [Header("Office look (optional: empty keeps the plate look)")]
+        [Tooltip("The player's name on the ID badge.")]
+        [SerializeField] TMP_Text _badgeName;
+        [SerializeField] TMP_Text _badgeInitial;
+        [Tooltip("The amber strip that flashes over the health just lost.")]
+        [SerializeField] Image _healthLoss;
+        [Tooltip("The gun counter: it steps back while the player is down.")]
+        [SerializeField] CanvasGroup _weaponGroup;
+        [Tooltip("The notice's heading: 'Notice of termination', or 'Knocked out'.")]
+        [SerializeField] TMP_Text _downHeading;
+        [Tooltip("The LET GO stamp that lands on the notice. Not shown when knocked out.")]
+        [SerializeField] Image _downStamp;
+        [Tooltip("The lit panel behind the countdown; hidden while the comeback waits for the rest of the firm.")]
+        [SerializeField] GameObject _downCountPanel;
+
+        [Tooltip("The notice's colour band, which wipes across from the left as the notice comes up (pivot on its left edge).")]
+        [SerializeField] RectTransform _downWipe;
+
+        [Tooltip("How much the ammo count swells when a round leaves the gun, as a fraction of its size.")]
+        [Range(0f, 0.3f)] [SerializeField] float _ammoPunch = 0.12f;
+
         const string DefaultDownTitle = "YOU HAVE BEEN LET GO";
         const string DefaultDownLine = "BACK ON THIS FLOOR IN";
         const string HeldDownLine = "BACK WHEN YOUR WHOLE FIRM IS DOWN";
         const int HeldCount = -2;
         const string KnockedOutTitle = "KNOCKED OUT";
         const string KnockedOutLine = "RECOVERING IN";
+        const string OfficeHeading = "Notice of termination";
+        const string OfficeKnockedOutHeading = "Knocked out";
+        const string OfficeDownTitle = "Effective immediately.";
+        const string OfficeDownLine = "Back on this floor in";
+        const string OfficeHeldLine = "Back when your whole firm is down";
+        const string OfficeKnockedOutTitle = "Out cold.";
+        const string OfficeKnockedOutLine = "Back on your feet in";
+        const float LossHold = 0.1f, LossFade = 0.35f;
+        const float MaxBeatStep = 1f / 30f;
+        const float StampDelay = 0.4f, StampSeconds = 0.14f, StampFrom = 1.35f, StampInk = 0.94f;
         const string EmptySlot0 = "1  —";
         const string EmptySlot1 = "2  —";
 
@@ -134,9 +171,19 @@ namespace CloseTheDeal.Combat
         UiTween _downFade;
         int _shownCount = -1;
         bool _showingKnockedOut;
+        float _lossAge = float.MaxValue;
+        float _stampAge = float.MaxValue;
+        float _shownShare = 1f;
+        bool _wasDown, _wasLetGo;
+        int _boundClient = int.MinValue;
         int _shownAmmo = -1;
         int _shownMagazine = -1;
         bool _empty;
+
+        bool Office => _look == HudLook.Office;
+        string DownTitleCopy => Office ? OfficeDownTitle : DefaultDownTitle;
+        string DownLineCopy => Office ? OfficeDownLine : DefaultDownLine;
+        string HeldLineCopy => Office ? OfficeHeldLine : HeldDownLine;
 
         void Awake()
         {
@@ -223,6 +270,22 @@ namespace CloseTheDeal.Combat
             if (_downTitle == null || _downLine == null)
                 return;
 
+            if (Office)
+            {
+                string name = MatchRecords.NameOf(report.KillerClientId);
+                switch (report.Kind)
+                {
+                    case KillKind.Killed: _downTitle.text = "Let go by " + name + "."; break;
+                    case KillKind.KnockedOut: _downTitle.text = "Shown the window by " + name + "."; break;
+                    case KillKind.Fell: _downTitle.text = "Left the building."; break;
+                    default: _downTitle.text = OfficeDownTitle; break;
+                }
+
+                _downLine.text = Health.RespawnsHeld ? OfficeHeldLine
+                    : string.IsNullOrEmpty(report.ComesBackOn) ? OfficeDownLine : "Back on " + report.ComesBackOn + " in";
+                return;
+            }
+
             string who = MatchRecords.NameOf(report.KillerClientId).ToUpperInvariant();
             switch (report.Kind)
             {
@@ -232,7 +295,9 @@ namespace CloseTheDeal.Combat
                 default: _downTitle.text = DefaultDownTitle; break;
             }
 
-            _downLine.text = string.IsNullOrEmpty(report.ComesBackOn) ? DefaultDownLine : "BACK ON " + report.ComesBackOn.ToUpperInvariant() + " IN";
+            // The report arrives after the card has said the comeback is held; don't talk over it.
+            _downLine.text = Health.RespawnsHeld ? HeldDownLine
+                : string.IsNullOrEmpty(report.ComesBackOn) ? DefaultDownLine : "BACK ON " + report.ComesBackOn.ToUpperInvariant() + " IN";
         }
 
         void OnEnable() => UiGlyphs.Changed += ShowState;
@@ -303,6 +368,7 @@ namespace CloseTheDeal.Combat
             _health.HealthChanged += OnHealthChanged;
             _health.Respawned += OnRespawned;
 
+            ShowBadgeName(player.OwnerId);
             // A fresh player: everything as it is now, no leftovers from the last one.
             OnWeaponChanged(_holder.ActiveWeapon, _holder.ActiveSlot);
             OnHealthChanged(_health.Current, _health.Max);
@@ -336,6 +402,25 @@ namespace CloseTheDeal.Combat
             _downFade.Snap(0f);
             if (_downGroup != null)
                 _downGroup.alpha = 0f;
+            _lossAge = _stampAge = float.MaxValue;
+            _wasDown = _wasLetGo = false;
+            _shownShare = 1f;
+            if (_healthLoss != null)
+                _healthLoss.enabled = false;
+            if (_downStamp != null)
+                _downStamp.enabled = false;
+        }
+
+        void ShowBadgeName(int clientId)
+        {
+            if (_badgeName == null || clientId == _boundClient)
+                return;
+
+            _boundClient = clientId;
+            string name = MatchRecords.NameOf(clientId);
+            _badgeName.text = name;
+            if (_badgeInitial != null)
+                _badgeInitial.text = name.Length > 0 ? char.ToUpperInvariant(name[0]).ToString() : string.Empty;
         }
 
         void OnHitConfirmed(Vector3 point, float damage, bool killed, bool precision)
@@ -461,7 +546,7 @@ namespace CloseTheDeal.Combat
                 return;
 
             _weaponName.text = weapon != null ? LabelsFor(weapon).Upper : "NO WEAPON";
-            for (int i = 0; i < WeaponHolder.SlotCount && i < _slotTexts.Length; i++)
+            for (int i = 0; i < WeaponHolder.SlotCount && i < _slotTexts.Length && i < _slotBars.Length; i++)
             {
                 WeaponDefinition inSlot = _holder.WeaponInSlot(i);
                 bool active = i == _holder.ActiveSlot && inSlot != null;
@@ -500,19 +585,26 @@ namespace CloseTheDeal.Combat
             // A round leaving the gun punches the count; a refill doesn't.
             bool roundLeft = inMagazine < _shownAmmo && magazineSize == _shownMagazine;
             if (roundLeft && !UiMotion.Reduced)
-                Kick(ref _punch, 1.12f);
+                Kick(ref _punch, 1f + _ammoPunch);
 
             _shownAmmo = inMagazine;
             _shownMagazine = magazineSize;
-            _ammoText.SetText("{0}", inMagazine);
+            // The office counter is a two-digit display: 09, not 9.
+            if (Office && inMagazine < 10)
+                _ammoText.SetText("0{0}", inMagazine);
+            else
+                _ammoText.SetText("{0}", inMagazine);
             _magazineText.SetText("/ {0}", magazineSize);
             _empty = magazineSize > 0 && inMagazine == 0;
-            if (magazineSize == 0 && _statePlate != null)
+            if (magazineSize == 0 && (_statePlate != null || Office))
             {
                 _ammoText.text = "—";
                 _magazineText.text = string.Empty;
             }
-            _ammoText.color = _statePlate != null ? _tokens.Navy : _empty ? _tokens.Amber : LowAmmo ? _tokens.Electric : _tokens.Navy;
+            if (Office)
+                _ammoText.color = _empty ? _tokens.Amber : _tokens.Electric;
+            else
+                _ammoText.color = _statePlate != null ? _tokens.Navy : _empty ? _tokens.Amber : LowAmmo ? _tokens.Electric : _tokens.Navy;
             ShowState();
         }
 
@@ -541,7 +633,13 @@ namespace CloseTheDeal.Combat
             {
                 case WeaponState.Reloading: _weaponState.text = "RELOADING"; break;
                 case WeaponState.Equipping: _weaponState.text = "DRAWING"; break;
-                default: _weaponState.text = _empty ? EmptyText() : _holder.ActiveWeapon == null ? string.Empty : LowAmmo ? "LOW AMMO" : "READY"; break;
+                default: _weaponState.text = _empty ? EmptyText() : _holder.ActiveWeapon == null ? string.Empty : LowAmmo ? "LOW AMMO" : Office ? string.Empty : "READY"; break;
+            }
+
+            if (Office)
+            {
+                _weaponState.color = _holder.State != WeaponState.Ready ? _tokens.Electric : _tokens.Amber;
+                return;
             }
 
             if (_statePlate == null)
@@ -590,20 +688,41 @@ namespace CloseTheDeal.Combat
             if (Mathf.Approximately(current, _shownHealth))
                 return;
 
+            bool firstShow = _shownHealth < 0f;
             _shownHealth = current;
             float share = max > 0f ? Mathf.Clamp01(current / max) : 0f;
+            if (share < _shownShare && !firstShow)
+                FlashLoss(share, _shownShare);
+            _shownShare = share;
             _healthFill.localScale = new Vector3(share, 1f, 1f);
             _healthFillImage.color = share <= _lowHealth ? _tokens.Amber : _tokens.Cobalt;
-            _healthText.SetText("{0}", Mathf.CeilToInt(current));
+            if (_healthText != null)
+                _healthText.SetText("{0}", Mathf.CeilToInt(current));
             if (current < max)
                 _lastHurtTime = Time.unscaledTime;
         }
 
+        void FlashLoss(float from, float to)
+        {
+            if (_healthLoss != null)
+            {
+                RectTransform rect = _healthLoss.rectTransform;
+                float width = ((RectTransform)rect.parent).rect.width;
+                rect.anchoredPosition = new Vector2(from * width, rect.anchoredPosition.y);
+                rect.sizeDelta = new Vector2((to - from) * width, rect.sizeDelta.y);
+                _healthLoss.enabled = true;
+                _lossAge = 0f;
+                Wake();
+            }
+        }
+
         void ShowHealthFade(float dt)
         {
-            // Never while knocked out: the card says it all then.
+            // Never while knocked out: the card says it all then. The office badge shows always, except while down.
             bool hurt = _health.Current < _health.Max;
-            bool show = !_health.IsDead && (hurt || Time.unscaledTime - _lastHurtTime < _healthLinger);
+            bool show = Office
+                ? !_health.IsDead && !_health.IsKnockedOut
+                : !_health.IsDead && (hurt || Time.unscaledTime - _lastHurtTime < _healthLinger);
             float target = show ? 1f : 0f;
             if (!Mathf.Approximately(_healthFade.To, target))
                 _healthFade.Start(_healthGroup.alpha, target, show ? _tokens.PanelIn : _tokens.PanelOut, show ? _tokens.EaseOut : _tokens.EaseIn);
@@ -611,6 +730,8 @@ namespace CloseTheDeal.Combat
             float alpha = _healthFade.Step(dt);
             if (!Mathf.Approximately(alpha, _healthGroup.alpha))
                 _healthGroup.alpha = alpha;
+            if (_weaponGroup != null && !Mathf.Approximately(alpha, _weaponGroup.alpha))
+                _weaponGroup.alpha = alpha;
         }
 
         void OnDamaged(Health health, DamageInfo info)
@@ -667,18 +788,30 @@ namespace CloseTheDeal.Combat
             if (!Mathf.Approximately(_downFade.To, target))
                 _downFade.Start(_downGroup.alpha, target, down ? _tokens.PanelIn : _tokens.PanelOut, down ? _tokens.EaseOut : _tokens.EaseIn);
 
+            bool letGo = dead && !knockedOut;
+            bool arriving = down && (!_wasDown || letGo != _wasLetGo);
+            _wasDown = down;
+            _wasLetGo = letGo;
             float downAlpha = _downFade.Step(dt);
             if (!Mathf.Approximately(downAlpha, _downGroup.alpha))
+            {
                 _downGroup.alpha = downAlpha;
+                RaiseNotice(downAlpha);
+            }
+
+            if (arriving && Office)
+                ArriveNotice(letGo);
+            if (!down)
+                _stampAge = float.MaxValue;
 
             if (knockedOut && !_showingKnockedOut)
             {
                 _showingKnockedOut = true;
                 _shownCount = -1;
                 if (_downTitle != null)
-                    _downTitle.text = KnockedOutTitle;
+                    _downTitle.text = Office ? OfficeKnockedOutTitle : KnockedOutTitle;
                 if (_downLine != null)
-                    _downLine.text = KnockedOutLine;
+                    _downLine.text = Office ? OfficeKnockedOutLine : KnockedOutLine;
             }
             else if (!knockedOut && _showingKnockedOut)
             {
@@ -687,9 +820,9 @@ namespace CloseTheDeal.Combat
                 if (!dead)
                 {
                     if (_downTitle != null)
-                        _downTitle.text = DefaultDownTitle;
+                        _downTitle.text = DownTitleCopy;
                     if (_downLine != null)
-                        _downLine.text = DefaultDownLine;
+                        _downLine.text = DownLineCopy;
                 }
             }
 
@@ -703,10 +836,15 @@ namespace CloseTheDeal.Combat
                     _shownCount = HeldCount;
                     _downCount.SetText(string.Empty);
                     if (_downLine != null)
-                        _downLine.text = HeldDownLine;
+                        _downLine.text = HeldLineCopy;
+                    if (_downCountPanel != null)
+                        _downCountPanel.SetActive(false);
                 }
                 return;
             }
+
+            if (_downCountPanel != null && !_downCountPanel.activeSelf)
+                _downCountPanel.SetActive(true);
 
             float remaining = dead ? _health.SecondsUntilRespawn : _health.SecondsUntilRecovery;
             int seconds = Mathf.CeilToInt(remaining);
@@ -723,9 +861,9 @@ namespace CloseTheDeal.Combat
         {
             _shownCount = -1;
             if (_downTitle != null)
-                _downTitle.text = DefaultDownTitle;
+                _downTitle.text = DownTitleCopy;
             if (_downLine != null)
-                _downLine.text = DefaultDownLine;
+                _downLine.text = DownLineCopy;
             UiSound.Play(UiSoundEvent.CountdownGo);
             for (int i = 0; i < _damageAges.Length; i++)
                 _damageAges[i] = float.MaxValue;
@@ -750,7 +888,72 @@ namespace CloseTheDeal.Combat
             bool punching = _punch.Step(dt, _tokens.PressRelease);
             _weaponPlate.anchoredPosition = new Vector2(_weaponPlateRest.x + _shake.Value, _weaponPlateRest.y);
             _ammoText.rectTransform.localScale = Vector3.one * _punch.Value;
-            _animating = shaking || punching;
+            // A hitch must not swallow a short beat (a flash or a stamp lasts a few frames).
+            float beat = Mathf.Min(dt, MaxBeatStep);
+            bool office = Office && (StepLoss(beat) | StepStamp(beat));
+            _animating = shaking || punching || office;
+        }
+
+        bool StepLoss(float dt)
+        {
+            if (_healthLoss == null || _lossAge >= LossHold + LossFade)
+                return false;
+
+            _lossAge += dt;
+            Color amber = _tokens.Amber;
+            amber.a = 1f - UiMotion.Bezier(_tokens.EaseIn, Mathf.Clamp01((_lossAge - LossHold) / LossFade));
+            _healthLoss.color = amber;
+            bool going = _lossAge < LossHold + LossFade;
+            if (!going)
+                _healthLoss.enabled = false;
+            return going;
+        }
+
+        bool StepStamp(float dt)
+        {
+            if (_downStamp == null || _stampAge >= StampDelay + StampSeconds)
+                return false;
+
+            _stampAge += dt;
+            float since = _stampAge - StampDelay;
+            if (since < 0f)
+                return true;
+
+            if (!_downStamp.enabled)
+            {
+                _downStamp.enabled = true;
+                UiSound.Play(UiSoundEvent.Confirm);
+            }
+
+            bool reduced = UiMotion.Reduced;
+            float t = UiMotion.Bezier(_tokens.EaseOutExpo, Mathf.Clamp01(since / StampSeconds));
+            Color ink = Color.white;
+            ink.a = reduced ? StampInk * t : StampInk;
+            _downStamp.color = ink;
+            float scale = reduced ? 1f : Mathf.LerpUnclamped(StampFrom, 1f, t);
+            _downStamp.rectTransform.localScale = new Vector3(scale, scale, 1f);
+            return _stampAge < StampDelay + StampSeconds;
+        }
+
+        void ArriveNotice(bool letGo)
+        {
+            if (_downHeading != null)
+                _downHeading.text = letGo ? OfficeHeading : OfficeKnockedOutHeading;
+            if (_downStamp == null)
+                return;
+
+            _downStamp.enabled = false;
+            _stampAge = letGo ? 0f : float.MaxValue;
+            if (letGo)
+                Wake();
+        }
+
+        void RaiseNotice(float alpha)
+        {
+            if (!Office || _downWipe == null)
+                return;
+            float wipe = UiMotion.Reduced ? 1f : alpha;
+            _downWipe.localScale = new Vector3(wipe, 1f, 1f);
         }
 
         Vector2 _weaponPlateRest;

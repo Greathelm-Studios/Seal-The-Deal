@@ -40,6 +40,9 @@ namespace CloseTheDeal.MatchMode
         [SerializeField] UiEdgeMarker _edgeMarker;
 
         [Header("Timing")]
+        [Tooltip("On: your own firm taking the briefcase is left to the mode's memo (the floor race), so this line doesn't say it too. Off: this line says it.")]
+        [SerializeField] bool _memoAnnouncesTaken;
+
         [Tooltip("Seconds a line such as 'You dropped the briefcase' stays up.")]
         [Min(0.5f)] [SerializeField] float _noticeSeconds = 4f;
 
@@ -230,6 +233,8 @@ namespace CloseTheDeal.MatchMode
             FirmMember local = FirmMember.Local;
             if (local == null || _match.IsCarrying(local))
                 return;
+            if (firm == local.Firm && _memoAnnouncesTaken)
+                return;
             Say(firm == local.Firm ? "Your firm has the briefcase." : "The rival firm has the briefcase.", UiStatusKind.Info);
         }
 
@@ -241,7 +246,7 @@ namespace CloseTheDeal.MatchMode
         void OnStolen(int byFirm, int fromFirm)
         {
             FirmMember local = FirmMember.Local;
-            if (local != null)
+            if (local != null && !(byFirm == local.Firm && _memoAnnouncesTaken))
                 Say(byFirm == local.Firm ? "Your firm took the briefcase from the rival." : "The rival firm took the briefcase from you.", UiStatusKind.Info);
             if (_edgeMarker != null)
                 _edgeMarker.Flash();

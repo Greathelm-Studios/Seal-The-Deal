@@ -127,6 +127,9 @@ namespace CloseTheDeal.MatchMode
         {
             if (!_live || Phase != MatchPhase.Running)
                 return MatchPrompt.None;
+            // Down (dead or knocked out): the host refuses a pickup then, so don't offer one.
+            if (member.Knocked)
+                return MatchPrompt.None;
             if (IsCarrying(member))
                 return MatchPrompt.DropBriefcase;
             if (HandsFull != null && HandsFull(member))

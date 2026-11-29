@@ -1,6 +1,8 @@
 # Handover: build HUD v4 ("part of the office") into the game
 
-**Status:** Target · **Last updated:** 2026-11-28 · **Owner of the look:** Adam (approves; until then everything is "ready for review")
+**Status:** Archived · **Last updated:** 2026-11-29
+
+**Outcome:** v4 was built, then replaced by direction C, "graphic cuts", which Adam approved for commit on 2026-11-29. Current doc: [MENU_AND_HUD.md](../systems/MENU_AND_HUD.md).
 
 ## What Adam asked for
 
@@ -55,6 +57,14 @@ Memo: "Find the briefcase." / "It's somewhere on this floor." (PRIORITY). "Brief
 - `compile-check` after each C# batch; `code-review` before any commit (hook-enforced).
 - Report "ready for review" with known issues; Adam approves.
 
-## State of the tree when this was written
+## Where it stands (2026-11-28, end of the build session)
 
-Uncommitted from the 2026-11-28 session (none of it committed): the HUD v2 pass (UiSettings, UiKitSetup, FloorRaceHud(+Setup), ShootingLaneSetup, MatchHud copy, UiKitCaptureWide, rebuilt `FloorRace.unity`), tooling (`FloorRaceSceneSetup.BuildFromCommandLine`, `-uiCaptureScene`, clean plates in the HUD capture), docs (MENU_AND_HUD, FLOOR_RACE, UI_KIT, FEATURES), the board script and its new sections, references under `ArtSource/References/mirrors_edge` and `wipeout`, and the v3/v4 mockups. `ArtSource/References/mirrors_edge/catalyst_ui/*.mp4` (~96 MB) and `ArtSource/UI/review/*.mp4` are not in Git LFS: keep them out of commits.
+**Built in FloorRace.unity, ready for Adam's review, uncommitted.** Every piece in the table above except the briefcase edge chip. Inky stamps, as planned.
+
+- Headless captures pass 14 scripted checks (brief waits for the floor-change screen, badge name from the match records, badge swings, knocked out has no stamp, the notice takes the memo away, held and counted comebacks, reduced motion). Review images and two clips: `ArtSource/UI/review/54_hud_v4_ingame_*` (real speed; the short freezes are where a screenshot was taken; never commit the .mp4 files).
+- KitOffice.unity's HUD capture still passes with its old wiring.
+- Not done: the briefcase edge chip; not seen from a client; no sound pass beyond the existing UI cues; a ready commit message is in `.claude/COMMIT_MSG_hud_v4.txt` (not for committing).
+- 2026-11-29 polish pass (corners, shadows, paper, prompt, distance tag, stamps, smaller notice): review images `ArtSource/UI/review/55_hud_v4_polish_*`, before and after in `55_hud_v4_polish_before_after.png`.
+- 2026-11-29 fixes: no pickup prompts while down; the held comeback line on one row. Before and after: `ArtSource/UI/review/56_hud_v4_fix_before_after_*.png`.
+- 2026-11-29: Adam chose direction C ("graphic cuts") over the polished v4. The floor race HUD is rebuilt in C (MENU_AND_HUD.md, "Floor race HUD (direction C)"); review images `ArtSource/UI/review/58_hud_c_ingame_*`. v4 is kept only as `.claude/hud_v4_snapshot.patch` plus `.claude/hud_v4_snapshot_new_files.tgz`.
+- Known issues: see MENU_AND_HUD.md "Known limitations" and the session report.
