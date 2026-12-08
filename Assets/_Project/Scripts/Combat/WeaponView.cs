@@ -185,6 +185,7 @@ namespace CloseTheDeal.Combat
             if (_viewmodel != null)
             {
                 _viewmodel.Driven = weapon != null;
+                _viewmodel.CancelReload();
                 _viewmodel.ReleaseSlide();
                 // On every machine: the hands hold this gun's own model, in the view and on the body.
                 _viewmodel.Equip(weapon != null ? weapon.HeldModel : null);
@@ -400,7 +401,13 @@ namespace CloseTheDeal.Combat
         void OnReloadStarted(float seconds)
         {
             _reloading = true;
-            if (_viewmodel != null && _holder.IsOwner)
+            WeaponDefinition weapon = _holder.ActiveWeapon;
+            if (_viewmodel == null || weapon == null)
+                return;
+
+            if (weapon.EmptyReloadRack != null)
+                _viewmodel.ReloadPistol(seconds, weapon.ReloadSeconds, _holder.ReloadStartedEmpty ? weapon.EmptyReloadRack : null);
+            else if (_holder.IsOwner)
                 _viewmodel.Reload(seconds);
         }
 

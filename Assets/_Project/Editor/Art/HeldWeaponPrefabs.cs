@@ -42,19 +42,12 @@ namespace CloseTheDeal.Editor.Art
         // the hand holds it, in AR15.fbx's own space, metres (its underside 0.0729 up plus its 0.0219 radius,
         // printed by ar15_adapt.py):
         static readonly Vector3 RifleHandguardAxis = new(0f, 0.0948f, 0.235f);
-        // The centre line of the cylinder the modelled hand closes round, in the hand's own space, metres from its
-        // middle knuckle: 38 mm to the palm's side, 33 mm back toward the wrist (measured from the hand's mesh
-        // against a 22 mm cylinder: the placement where it touches most without cutting in).
-        static readonly Vector3 RifleSupportGripCentre = new(0.038f, 0f, -0.033f);
         // Where its fingers point, in the gun's space: 50 degrees across the barrel toward the gun's right and a
         // little up, so the hand grips the handguard obliquely. WHY not squarely across it: the left arm reaches
         // the handguard almost straight along the barrel, and a hand set square to the barrel bent the wrist 62
         // degrees (Alex, 2026-11-22: "wrist is completely broken"). Measured in play the bend is 25 degrees at 55
         // across and 12 at 45; further along the barrel than that the fingers stop wrapping the handguard.
         static readonly Vector3 RifleSupportFingers = new(0.766f, 0.25f, 0.643f);
-        // How far behind the middle knuckle the body's wrist sits, metres. The modelled hand's wrist ends 0.105
-        // behind it; the body's wrist is 2 cm inside that, so the hand comes out of the sleeve, not beside it.
-        const float RifleSupportWristBack = 0.085f;
 
         // The barrel runs almost parallel to your aim, so from the lower right it leads the eye to the crosshair.
         // WHY not turned in further: at 14 degrees in and 6 up (copied from a reference's silhouette) the barrel
@@ -116,7 +109,7 @@ namespace CloseTheDeal.Editor.Art
             // The left hand modelled cupped round the handguard: fingers across under it, thumb side toward the muzzle.
             Quaternion cup = Quaternion.LookRotation(RifleSupportFingers.normalized, Vector3.forward);
             // Its knuckle goes where that puts the hand's grip centre line on the handguard's.
-            Vector3 knuckle = RifleHandguardAxis - cup * RifleSupportGripCentre;
+            Vector3 knuckle = RifleHandguardAxis - cup * PlayerHeldWeapon.SupportGripCentre;
             var supportModel = AssetDatabase.LoadAssetAtPath<GameObject>(WeaponToonMaterials.RifleSupportHandPath);
             if (supportModel != null)
             {
@@ -134,7 +127,7 @@ namespace CloseTheDeal.Editor.Art
             Transform grip = Seat(root.transform, "GripHand", lean * PistolGripSeat, lean * Quaternion.Euler(PistolGripTurn));
             // The body's left wrist goes where the modelled hand's wrist is, turned the same way, so the sleeve
             // meets it in line and the forearm is not twisted.
-            Vector3 wrist = (knuckle + cup * (Vector3.back * RifleSupportWristBack)) * HandScale;
+            Vector3 wrist = (knuckle + cup * (Vector3.back * PlayerHeldWeapon.SupportWristBack)) * HandScale;
             Transform support = Seat(root.transform, "GripSupport", wrist, cup);
 
             var held = root.AddComponent<HeldWeapon>();

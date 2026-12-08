@@ -71,6 +71,7 @@ namespace CloseTheDeal.Player
 
         /// <summary>This arm's hand bone.</summary>
         public Transform Hand => _hand;
+        internal Quaternion KnuckleFrame => _knuckleFrame;
 
         static readonly HumanBodyBones[] TriggerBones =
         {
@@ -220,6 +221,13 @@ namespace CloseTheDeal.Player
             _lowerArm.localPosition = _lowerRest;
             _hand.localPosition = _handRest;
             _stretched = false;
+        }
+
+        internal Vector3 ReachCorrection(Vector3 target, float maxStretch)
+        {
+            Vector3 fromShoulder = target - _upperArm.position;
+            float armLength = _upperArm.TransformVector(_lowerRest).magnitude + _lowerArm.TransformVector(_handRest).magnitude;
+            return Vector3.ClampMagnitude(fromShoulder, armLength * MaximumReachShare * maxStretch) - fromShoulder;
         }
 
         void SolveArmBones(Vector3 target, Vector3 elbowToward, float maxStretch = 1f)

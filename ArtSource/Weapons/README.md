@@ -1,6 +1,6 @@
 # Weapon art
 
-**Status:** Current · **Last updated:** 2026-11-21
+**Status:** Current · **Last updated:** 2026-11-28
 
 The look of every weapon is fixed in [docs/notes/weapon-look-flat-low-poly.md](../../docs/notes/weapon-look-flat-low-poly.md): simple low-poly stylised guns in flat colours.
 
@@ -21,7 +21,8 @@ Then copy `<out>/export/Pistol.fbx` over `Pistol.fbx` and run two menu items:
 
 What the script does to the source:
 - **Stands it upright**, muzzle along +Z in Unity, 190 mm long, 8 % taller than the source, the slide 40 % wider (26 mm) so it reads chunky, and the frame (grip and guard) only 15 % wider (30 mm): at 36 mm the grip read too thick in the hand (Alex, 2026-11-21). The origin is the middle of the grip, which is where the hand's `GripHand` seat is measured from.
-- **Cuts the fused mesh into parts:** `Pistol_Slide` (cut along the shut line, with the sights), `Pistol_Frame` (with the hammer and the logo), `Pistol_Trigger`, and `Pistol_Magazine`, which the script adds (the source has none): a 4 mm base plate under the grip and a 56 mm body that runs up inside the grip along its 12.3 degree lean, hidden until a reload slides it out. The body is the grip's bottom outline drawn in to 62 % of its width and 55 % of its depth and set 3 mm toward the back strap; the script counts body corners outside the frame and prints the lean (both must match `Reload magazine length` and `Reload magazine lean` on the viewmodel profile). Only menu item 1 below is needed after a magazine-only change: the bake overwrites the outline mesh in place.
+- **Mesh parts** are `Pistol_Slide` (with the sights), `Pistol_Frame` (with the fixed muzzle and logo), `Pistol_Trigger` and `Pistol_Magazine`. The muzzle reaches back into the frame so the silhouette stays connected at full slide travel.
+- **Magazine** has a 4 mm base plate under the grip and a 56 mm body that runs up inside the grip along its 12.3 degree lean, hidden until a reload slides it out. The body is the grip's bottom outline drawn in to 62 % of its width and 55 % of its depth and set 3 mm toward the back strap. The script counts body corners outside the frame and prints the lean so the viewmodel profile can match the model. After a magazine-only change, the outline bake updates the mesh in place.
 - **Adds character:**
   - aqua sight blocks;
   - a raised aqua AONAGI ring with its red hanko dot on the left grip panel;
