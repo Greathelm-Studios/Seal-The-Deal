@@ -1,9 +1,14 @@
 # Decisions
 
-**Status:** Current · **Last updated:** 2026-11-22
+**Status:** Current · **Last updated:** 2026-12-12
 
 Technical and process decisions, newest first. One line each: date, what, who, link.
 Design decisions live in [GDD.md](GDD.md), not here. Rules: [AGENTS.md](../AGENTS.md) §12.
+
+- 2026-12-12 — Third-party merge block cleared: Kenney Blaster Kit 2.1 (CC0) and MrEliptik Office Pack (CC0) are approved as greybox-only stand-ins (never shipped, replaced before store screenshots); the five Kevin Iglesias strafe/backpedal run clips stay temporary while the repo is private and are replaced before Steam release (or swapped to CC0 Quaternius). `harvey-netcode` and `Alex_Env` are unblocked to merge. — Adam. [systems/CHARACTER_ANIMATION.md](systems/CHARACTER_ANIMATION.md).
+- 2026-12-12 — Downloaded CC-BY weapons ("Guns Low poly" by Satendra Saraswat) remain greybox-only stand-ins and will not ship; all shipped weapons must be original Blender assets before Steam screenshots (reaffirming GDD line 144). — Adam. [GDD.md](GDD.md).
+- 2026-12-12 — Downloaded CC0 Frutiger Aero office posters (KnightAnNi) are approved as temporary in-dev stand-ins only and must be replaced with original art before Steam screenshots. — Adam. [GDD.md](GDD.md).
+- 2026-12-12 — Proximity voice chat rules for v1: both teams hear each other within earshot, and dead players are muted. Concentus (BSD), RNNoise (BSD), and Steam Audio (Apache 2.0) licence texts must ship in the credits screen or alongside the build before release. — Adam. [systems/VOICE.md](systems/VOICE.md).
 
 - 2026-11-22 — Generated floors are a pure function of (match seed, floor number): rooms and corridors on the kit's 4 m grid, checked on a 0.5 m walk map, regenerated with the next attempt number until every check passes. The checks are part of the function, so every machine lands on the same attempt and nothing about a floor is sent. Random numbers are integer-only (our own xorshift), so no machine's float maths can change a layout. Hand-made floor templates picked by seed were rejected: Harvey asked for generated floors. — Harvey's agent (technical call, see owner-defers note). [systems/FLOOR_GEN.md](systems/FLOOR_GEN.md).
 - 2026-11-22 — The two-tower mode's code and assets were removed once the floor race had been seen from a client: towers, floor templates, the tower referee, crossings, gates, checkpoints, the quarter clock, `PropSpawner`, `FloorLoot`, locked doors and the tools and scripted checks for their scenes. `MatchDirector` now always runs a mode's ruleset. Kept: `TeamSpawner`, the lobby desk scripts, KitOffice's lift. — Harvey ("Clean up the old code"). [systems/FLOOR_RACE.md](systems/FLOOR_RACE.md).
