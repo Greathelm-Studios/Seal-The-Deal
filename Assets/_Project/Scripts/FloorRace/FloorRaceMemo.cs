@@ -133,8 +133,8 @@ namespace CloseTheDeal.FloorRace
             }
 
             float t = UiMotion.Bezier(_tokens.EaseOutExpo, Mathf.Clamp01(since / StampSeconds));
-            Color ink = Color.white;
-            ink.a = reduced ? StampInk * t : StampInk;
+            Color ink = _tokens != null ? _tokens.Electric : Color.white;
+            ink.a = (reduced ? StampInk * t : StampInk) * 0.42f;
             _stamp.color = ink;
             float scale = reduced ? 1f : Mathf.LerpUnclamped(StampFrom, 1f, t);
             _stamp.rectTransform.localScale = new Vector3(scale, scale, 1f);

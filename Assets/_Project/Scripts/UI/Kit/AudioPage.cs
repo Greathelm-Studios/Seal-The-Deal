@@ -213,7 +213,15 @@ namespace CloseTheDeal.UI
         {
             if (_meter != null)
                 return;
-            AudioListener listener = FindAnyObjectByType<AudioListener>();
+            AudioListener listener = null;
+            foreach (AudioListener candidate in FindObjectsByType<AudioListener>(FindObjectsSortMode.None))
+            {
+                if (candidate.enabled && candidate.GetComponent<AudioSource>() == null)
+                {
+                    listener = candidate;
+                    break;
+                }
+            }
             if (listener == null)
                 return;
             _meter = listener.GetComponent<UiSoundMeter>();

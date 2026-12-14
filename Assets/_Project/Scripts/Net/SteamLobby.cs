@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Security.Cryptography;
 using FishNet;
 using FishNet.Connection;
 using FishNet.Managing;
@@ -54,6 +56,21 @@ namespace CloseTheDeal.Net
         Connected
     }
 
+    /// <summary>A Steam friend's active Seal the Deal lobby.</summary>
+    public readonly struct FriendLobby
+    {
+        public readonly CSteamID LobbyId;
+        public readonly CSteamID FriendId;
+        public readonly string FriendName;
+
+        public FriendLobby(CSteamID lobbyId, CSteamID friendId, string friendName)
+        {
+            LobbyId = lobbyId;
+            FriendId = friendId;
+            FriendName = string.IsNullOrEmpty(friendName) ? "Friend" : friendName;
+        }
+    }
+
     /// <summary>Manages Steam lobbies, rich presence, and FishNet Multipass transport selection.</summary>
     [DisallowMultipleComponent]
     public sealed class SteamLobby : MonoBehaviour
@@ -70,7 +87,14 @@ namespace CloseTheDeal.Net
         /// <summary>Raised whenever the lobby's membership or our connection changes, so UI can re-read state.</summary>
         public event Action OnChanged;
 
+        /// <summary>Raised when a room code lookup fails (invalid length, not found, or Steam IO failure).</summary>
+        public event Action<string> OnCodeSearchFailed;
+
         public CSteamID LobbyId { get; private set; } = CSteamID.Nil;
+
+        public string RoomCode { get; private set; } = string.Empty;
+
+        public bool SearchingCode { get; private set; }
 
         /// <summary>True when connecting directly on this PC instead of through Steam.</summary>
         public bool LocalMode { get; private set; }
@@ -145,7 +169,11 @@ namespace CloseTheDeal.Net
         public bool CanInviteViaOverlay => !LocalMode && InLobby && SteamService.IsReady && SteamUtils.IsOverlayEnabled();
 
         const string HostKey = "host";
+        const string HostNameKey = "host_name";
         const string VersionKey = "ver";
+        const string CodeKey = "code";
+        const string CodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        const int RoomCodeLength = 6;
         const string ConnectLobbyArg = "+connect_lobby";
         const string LocalArg = "-local";
         const string LocalAddress = "localhost";
@@ -156,6 +184,7 @@ namespace CloseTheDeal.Net
         const string PresenceStatusKey = "status";
 
         const float ConnectTimeoutSeconds = 15f;
+        const float LocalTimeoutSeconds = 10f;
 
         NetworkManager _net;
         Multipass _multipass;
@@ -172,12 +201,14 @@ namespace CloseTheDeal.Net
         bool _lastJoinLocal;
         bool _joiningSteam;
         bool _hostClosedLink;
+        bool _removedByHost;
         Callback<LobbyCreated_t> _lobbyCreated;
         Callback<LobbyEnter_t> _lobbyEntered;
         Callback<GameLobbyJoinRequested_t> _joinRequested;
         Callback<GameRichPresenceJoinRequested_t> _presenceJoinRequested;
         Callback<LobbyChatUpdate_t> _lobbyChanged;
         Callback<SteamNetConnectionStatusChangedCallback_t> _linkChanged;
+        CallResult<LobbyMatchList_t> _codeSearch;
 
         void Start()
         {
@@ -193,6 +224,7 @@ namespace CloseTheDeal.Net
 
             _net.ClientManager.OnClientConnectionState += OnClientConnectionState;
             _net.ServerManager.OnRemoteConnectionState += OnRemoteConnectionState;
+            CloseTheDeal.Lobby.LobbyRoster.LocalRemovedByHost += OnRemovedByHost;
 
             LocalMode = _forceLocalTestMode || HasArg(LocalArg) || !SteamService.IsReady;
             if (!UseTransport(LocalMode))
@@ -211,6 +243,7 @@ namespace CloseTheDeal.Net
             _presenceJoinRequested = Callback<GameRichPresenceJoinRequested_t>.Create(OnPresenceJoinRequested);
             _lobbyChanged = Callback<LobbyChatUpdate_t>.Create(OnLobbyChanged);
             _linkChanged = Callback<SteamNetConnectionStatusChangedCallback_t>.Create(OnLinkChanged);
+            _codeSearch = CallResult<LobbyMatchList_t>.Create();
 
             Status("Ready. Host a game, or join a friend from Steam.");
             JoinFromCommandLine();
@@ -225,6 +258,13 @@ namespace CloseTheDeal.Net
             Fail(LobbyProblem.Unreachable, string.Empty, UnreachableReason(HostName()));
         }
 
+        void OnApplicationFocus(bool focused) => SyncBackgroundHost(focused);
+
+        void SyncBackgroundHost(bool focused)
+        {
+            CloseTheDeal.UI.UiVideo.SetBackgroundHost(IsHosting && !focused);
+        }
+
         void OnApplicationQuit()
         {
             if (!SteamService.IsReady)
@@ -235,6 +275,8 @@ namespace CloseTheDeal.Net
                 SteamMatchmaking.LeaveLobby(LobbyId);
                 LobbyId = CSteamID.Nil;
             }
+            RoomCode = string.Empty;
+            CancelCodeSearch();
             SteamFriends.ClearRichPresence();
         }
 
@@ -252,6 +294,7 @@ namespace CloseTheDeal.Net
                 _net.ClientManager.OnClientConnectionState -= OnClientConnectionState;
                 _net.ServerManager.OnRemoteConnectionState -= OnRemoteConnectionState;
             }
+            CloseTheDeal.Lobby.LobbyRoster.LocalRemovedByHost -= OnRemovedByHost;
 
             _lobbyCreated?.Dispose();
             _lobbyEntered?.Dispose();
@@ -259,6 +302,10 @@ namespace CloseTheDeal.Net
             _presenceJoinRequested?.Dispose();
             _lobbyChanged?.Dispose();
             _linkChanged?.Dispose();
+            _codeSearch?.Dispose();
+            RoomCode = string.Empty;
+            SearchingCode = false;
+            CloseTheDeal.UI.UiVideo.SetBackgroundHost(false);
         }
 
         public void Host()
@@ -277,7 +324,99 @@ namespace CloseTheDeal.Net
             Status("Opening a lobby on Steam...");
             _creatingLobby = true;
             OnChanged?.Invoke();
-            SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypeFriendsOnly, _maxPlayers);
+            SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypePublic, _maxPlayers);
+        }
+
+        /// <summary>Uppercase ASCII letters/digits only, trimmed to the 6-character room code length.</summary>
+        public static string NormalizeRoomCode(string raw)
+        {
+            if (string.IsNullOrEmpty(raw))
+                return string.Empty;
+
+            var buffer = new char[RoomCodeLength];
+            int count = 0;
+            for (int i = 0; i < raw.Length && count < RoomCodeLength; i++)
+            {
+                char ch = char.ToUpperInvariant(raw[i]);
+                bool ok = (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9');
+                if (ok)
+                    buffer[count++] = ch;
+            }
+            return count == 0 ? string.Empty : new string(buffer, 0, count);
+        }
+
+        /// <summary>Copies the current lobby's 6-character room code to the system clipboard.</summary>
+        public bool CopyRoomCode()
+        {
+            if (string.IsNullOrEmpty(RoomCode))
+                return false;
+            GUIUtility.systemCopyBuffer = RoomCode;
+            return true;
+        }
+
+        /// <summary>Lists Steam friends currently hosting/playing in a valid Seal the Deal lobby.</summary>
+        public void GetFriendLobbies(List<FriendLobby> results)
+        {
+            results.Clear();
+            if (LocalMode || !SteamService.IsReady)
+                return;
+
+            AppId_t appId = SteamUtils.GetAppID();
+            int count = SteamFriends.GetFriendCount(EFriendFlags.k_EFriendFlagImmediate);
+            var seenLobbies = new HashSet<ulong>();
+            for (int i = 0; i < count; i++)
+            {
+                CSteamID friend = SteamFriends.GetFriendByIndex(i, EFriendFlags.k_EFriendFlagImmediate);
+                if (!SteamFriends.GetFriendGamePlayed(friend, out FriendGameInfo_t info))
+                    continue;
+                if (info.m_gameID.AppID() != appId || !info.m_steamIDLobby.IsValid())
+                    continue;
+                if (!seenLobbies.Add(info.m_steamIDLobby.m_SteamID))
+                    continue;
+                results.Add(new FriendLobby(info.m_steamIDLobby, friend, SteamFriends.GetFriendPersonaName(friend)));
+            }
+        }
+
+        /// <summary>Joins a specific Steam lobby (e.g. from the in-game friends list).</summary>
+        public void JoinSteamLobby(CSteamID lobby)
+        {
+            if (!Ready || LocalMode || !lobby.IsValid())
+                return;
+            JoinLobby(lobby);
+        }
+
+        /// <summary>Looks up an open Steam lobby by 6-character room code and joins it.</summary>
+        public void JoinByCode(string rawCode)
+        {
+            if (!Ready || LocalMode || IsActive || SearchingCode)
+                return;
+
+            string code = NormalizeRoomCode(rawCode);
+            if (code.Length != RoomCodeLength)
+            {
+                OnCodeSearchFailed?.Invoke("Enter the 6-character room code from the host.");
+                return;
+            }
+
+            if (_codeSearch == null)
+                _codeSearch = CallResult<LobbyMatchList_t>.Create();
+
+            SearchingCode = true;
+            OnChanged?.Invoke();
+            SteamMatchmaking.AddRequestLobbyListDistanceFilter(ELobbyDistanceFilter.k_ELobbyDistanceFilterWorldwide);
+            SteamMatchmaking.AddRequestLobbyListStringFilter(CodeKey, code, ELobbyComparison.k_ELobbyComparisonEqual);
+            SteamMatchmaking.AddRequestLobbyListResultCountFilter(1);
+            _codeSearch.Set(SteamMatchmaking.RequestLobbyList(), OnCodeSearchComplete);
+        }
+
+        /// <summary>Cancels any in-flight room code lookup.</summary>
+        public void CancelCodeSearch()
+        {
+            if (!SearchingCode)
+                return;
+            SearchingCode = false;
+            _codeSearch?.Cancel();
+            OnChanged?.Invoke();
         }
 
         /// <summary>Local test mode: join the host running on this PC.</summary>
@@ -368,7 +507,10 @@ namespace CloseTheDeal.Net
                 SteamFriends.ClearRichPresence();
 
             LobbyId = CSteamID.Nil;
+            RoomCode = string.Empty;
             _hostId = CSteamID.Nil;
+            CancelCodeSearch();
+            SyncBackgroundHost(Application.isFocused);
             _leaving = false;
             Status(status);
             OnChanged?.Invoke();
@@ -389,17 +531,26 @@ namespace CloseTheDeal.Net
                 return false;
             }
 
+            if (transport is FishNet.Transporting.Tugboat.Tugboat tugboat)
+            {
+                tugboat.SetTimeout(LocalTimeoutSeconds, asServer: true);
+                tugboat.SetTimeout(LocalTimeoutSeconds, asServer: false);
+            }
             _transportIndex = transport.Index;
             _multipass.SetClientTransport(_transportIndex);
             return true;
         }
 
+        void OnRemovedByHost() => _removedByHost = true;
+
         void StartHosting()
         {
+            _removedByHost = false;
             _multipass.StartConnection(true, _transportIndex);
             // FishySteamworks excludes the host client from its cap; Tugboat includes it.
             _multipass.SetMaximumClients(LocalMode ? _maxPlayers : _maxPlayers - 1, _transportIndex);
             _net.ClientManager.StartConnection();
+            SyncBackgroundHost(Application.isFocused);
             OnChanged?.Invoke();
         }
 
@@ -408,9 +559,11 @@ namespace CloseTheDeal.Net
             _joined = true;
             _connected = false;
             _hostClosedLink = false;
+            _removedByHost = false;
             _connectDeadline = Time.unscaledTime + ConnectTimeoutSeconds;
             _multipass.SetClientAddress(address, _transportIndex);
             _net.ClientManager.StartConnection();
+            SyncBackgroundHost(Application.isFocused);
             OnChanged?.Invoke();
         }
 
@@ -446,11 +599,46 @@ namespace CloseTheDeal.Net
             }
 
             LobbyId = new CSteamID(cb.m_ulSteamIDLobby);
+            RoomCode = GenerateRoomCode();
             SteamMatchmaking.SetLobbyData(LobbyId, HostKey, SteamService.LocalId.ToString());
+            SteamMatchmaking.SetLobbyData(LobbyId, HostNameKey, SteamService.LocalName);
             SteamMatchmaking.SetLobbyData(LobbyId, VersionKey, Application.version);
+            SteamMatchmaking.SetLobbyData(LobbyId, CodeKey, RoomCode);
 
             StartHosting();
             Status(HostingStatus());
+        }
+
+        static string GenerateRoomCode()
+        {
+            byte[] bytes = new byte[RoomCodeLength];
+            RandomNumberGenerator.Fill(bytes);
+            var chars = new char[RoomCodeLength];
+            for (int i = 0; i < RoomCodeLength; i++)
+                chars[i] = CodeAlphabet[bytes[i] % CodeAlphabet.Length];
+            return new string(chars);
+        }
+
+        void OnCodeSearchComplete(LobbyMatchList_t cb, bool ioFailure)
+        {
+            SearchingCode = false;
+            if (ioFailure)
+            {
+                OnChanged?.Invoke();
+                OnCodeSearchFailed?.Invoke("Couldn't reach Steam to look up that code. Try again.");
+                return;
+            }
+
+            if (cb.m_nLobbiesMatching == 0)
+            {
+                OnChanged?.Invoke();
+                OnCodeSearchFailed?.Invoke("No open game matches that code. Check the letters and try again.");
+                return;
+            }
+
+            CSteamID found = SteamMatchmaking.GetLobbyByIndex(0);
+            OnChanged?.Invoke();
+            JoinLobby(found);
         }
 
         void OnLobbyEntered(LobbyEnter_t cb)
@@ -475,6 +663,9 @@ namespace CloseTheDeal.Net
 
             LobbyId = new CSteamID(cb.m_ulSteamIDLobby);
             _hostId = ReadHostId();
+            string code = SteamMatchmaking.GetLobbyData(LobbyId, CodeKey);
+            if (!string.IsNullOrEmpty(code))
+                RoomCode = code;
 
             // Steam raises this for the host as well; the host is already connected to itself.
             if (IsLobbyOwner)
@@ -643,6 +834,13 @@ namespace CloseTheDeal.Net
                     // Our own Leave stops the client too; only an uninvited stop is news.
                     if (!_leaving && _joined && !_net.ServerManager.Started)
                     {
+                        if (_removedByHost)
+                        {
+                            _removedByHost = false;
+                            ClearProblem();
+                            Drop("The host removed you from the lobby.");
+                            return;
+                        }
                         string host = HostName();
                         Fail(StoppedProblem(), string.Empty, StoppedReason(host));
                         return;

@@ -216,12 +216,16 @@ namespace CloseTheDeal.Editor.UI
             // The readout hides its text's parent (the plate), so it lives on a holder above the plate: hidden, it can
             // still hear Show network stats come back on.
             RectTransform holder = Node(hud, ReadoutName);
-            // Bottom left above the health plate (24 + 60 high), clear of the floor race's top-left block.
-            Pin(holder, Vector2.zero, new Vector2(24f, 96f), new Vector2(500f, 84f));
+            // Compact top-right diagnostics pill, shown only when Settings › Accessibility › Show network stats is on.
+            Pin(holder, Vector2.one, new Vector2(-16f, -16f), new Vector2(424f, 60f));
             var plate = Instance<RectTransform>(UiKitComponents.Plate, holder, "Plate");
             Stretch(plate);
-            TextMeshProUGUI text = Label(plate, "Text", 16f, 10f, 468f, 64f, string.Empty, Tokens.Caption, Tokens.Navy, TextAlignmentOptions.TopLeft, true);
-            text.fontSize = 15f;
+            StyleReadoutPlate(plate, Tokens);
+            TextMeshProUGUI text = Label(plate, "Text", 10f, 6f, 404f, 48f, string.Empty, Tokens.Caption, Tokens.Navy, TextAlignmentOptions.TopLeft, false);
+            text.fontSize = 9.8f;
+            text.enableAutoSizing = true;
+            text.fontSizeMin = 8f;
+            text.fontSizeMax = 9.8f;
             var readout = holder.gameObject.AddComponent<PredictionDebugHud>();
             Set(readout, "_text", text);
 
@@ -233,6 +237,22 @@ namespace CloseTheDeal.Editor.UI
 
             SwitchOff(hud, "NetworkReadout");
             return true;
+        }
+
+        internal static void StyleReadoutPlate(RectTransform plate, UiTokens tokens)
+        {
+            if (plate == null || tokens == null)
+                return;
+            foreach (string old in new[] { "Surface", "Shadow" })
+            {
+                Transform child = plate.Find(old);
+                if (child != null && child.TryGetComponent(out Image img))
+                    img.enabled = false;
+            }
+            OfficeHudArt.AeroGlassOn(plate, tokens, large: false, alpha: 0.94f);
+            Transform textChild = plate.Find("Text");
+            if (textChild != null)
+                textChild.SetAsLastSibling();
         }
 
         const string MenuHintName = "KitMenuHint";

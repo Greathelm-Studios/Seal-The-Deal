@@ -31,7 +31,7 @@ namespace CloseTheDeal.Customisation
         /// <summary>Put back was activated, or Back was pressed on the screen.</summary>
         public event Action PutBackPressed;
 
-        const string KeysHint = "Click the arrows or Left / Right  change     Up / Down  category     Right-drag, Q / R  turn     Enter  keep     Backspace  put back";
+        const string KeysHint = "Click the arrows or Left / Right  change     Up / Down  category     Right-drag, Q / R  turn     Enter  keep     Esc / Backspace  put back";
         const string PadHint = "D-pad left / right  change     D-pad up / down  category     Right stick  turn     A  keep     B  put back";
         const string LockedReason = "One of these choices is still locked. Put it back, or pick another.";
 

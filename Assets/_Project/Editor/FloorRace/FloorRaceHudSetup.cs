@@ -15,11 +15,9 @@ namespace CloseTheDeal.Editor.FloorRace
     {
         const string HudName = "FloorRaceHud";
         const string TokensPath = "Assets/_Project/UI/Tokens/UiTokens.asset";
-        const float Margin = 48f, Bleed = 40f;
-        const float SlabTop = 30f, SlabWidth = 360f, SlabHeight = 150f;
-        const float StripTop = 190f, StripWidth = 560f, StripHeight = 48f;
-        const float CashTop = 246f, CashWidth = 520f, CashHeight = 36f;
-        const float BandCentre = 315f, BandHeight = 130f, BandTilt = 3f;
+        const float StripWidth = 340f;
+        const float CashTop = 114f, CashWidth = 264f, CashHeight = 28f;
+        const float BandCentre = 54f, BandHeight = 88f, BandWidth = 600f;
         const float TitleSize = 64f;
 
         public static bool AddToOpenScene()
@@ -44,39 +42,44 @@ namespace CloseTheDeal.Editor.FloorRace
             RectTransform root = UiKitAssets.Node(holder, "Root");
             UiKitAssets.Stretch(root);
 
-            // Direction C, "graphic cuts" (ArtSource/UI/motion/hud_directions/build_hud_directions.jsx, directionC; 1080p pixels):
-            // a cobalt slab bleeding off the left edge with a huge floor number, the goal on a navy strip under it.
-            Material lit = OfficeHudArt.LitDigits(tokens);
+            // Bright Frutiger Aero telemetry: frosted sky-white glass pills, glossy aqua gel accents, crisp navy typography.
+            OfficeHudArt.EnsureAeroArt(tokens);
+
             var topLeft = new Vector2(0f, 1f);
-            RectTransform desk = OfficeHudArt.Corner(root, "Desk", topLeft, topLeft, Vector2.zero, new Vector2(StripWidth + Bleed, 300f));
+            RectTransform desk = OfficeHudArt.Corner(root, "Desk", topLeft, topLeft, new Vector2(28f, -22f), new Vector2(StripWidth, 160f));
             CanvasGroup deskGroup = OfficeHudArt.Group(desk);
 
             RectTransform slab = UiKitAssets.Fill(desk, "FloorSlab");
-            OfficeHudArt.SlideIn(slab, new Vector2(-480f, 0f), 0f);
-            OfficeHudArt.Slant(slab, "Block", -Bleed, SlabTop, SlabWidth + Bleed, SlabHeight, tokens.Cobalt, false, true);
-            float lean = SlabHeight * OfficeHudArt.Slope;
-            UiSlant cut = OfficeHudArt.Slant(slab, "Cut", SlabWidth - lean + 6f, SlabTop, lean + 6f, SlabHeight, tokens.Cyan, true, true);
+            OfficeHudArt.SlideIn(slab, new Vector2(-240f, 0f), 0f);
+            OfficeHudArt.AeroGlass(slab, "Card", 0f, 0f, 196f, 66f, tokens, large: false);
+            Image cut = UiKitAssets.Img(UiKitAssets.At(slab, "Cut", 10f, 12f, 3f, 42f), UiKitArt.White, OfficeHudArt.BlueprintCobalt);
+            cut.raycastTarget = false;
+            Caps(OfficeHudArt.OnBaseline(slab, "Kicker", 22f, 16f, 140f, 9.5f, "FLOOR", tokens.Caption, OfficeHudArt.BlueprintCobalt, HorizontalAlignmentOptions.Left, 6f));
+
             UiTypeRole huge = tokens.Title;
             huge.Tracking = 0f;
-            TMP_Text floorText = OfficeHudArt.OnBaseline(slab, "Number", Margin, SlabTop + 138f, 200f, 132f, "01", huge, tokens.Paper);
+            TMP_Text floorText = OfficeHudArt.OnBaseline(slab, "Number", 20f, 54f, 84f, 46f, "01", huge, tokens.Navy);
             OfficeHudArt.CentrePivot(floorText.rectTransform);
-            TMP_Text countText = OfficeHudArt.OnBaseline(slab, "Count", 236f, SlabTop + 136f, 90f, 34f, "/10", huge, UiTokens.WithAlpha(tokens.Paper, 0.7f));
+            TMP_Text countText = OfficeHudArt.OnBaseline(slab, "Count", 108f, 52f, 76f, 20f, "/10", huge, OfficeHudArt.BlueprintCobalt);
 
             RectTransform strip = UiKitAssets.Fill(desk, "GoalStrip");
-            OfficeHudArt.SlideIn(strip, new Vector2(-480f, 0f), 0.06f);
-            OfficeHudArt.Slant(strip, "Block", -Bleed, StripTop, StripWidth + Bleed, StripHeight, tokens.Navy, false, true);
-            TMP_Text goalText = Caps(OfficeHudArt.OnBaseline(strip, "Goal", Margin, StripTop + 31f, StripWidth - Margin - 30f, 17f, "", tokens.Item, tokens.Paper, HorizontalAlignmentOptions.Left, 6f));
+            OfficeHudArt.SlideIn(strip, new Vector2(-240f, 0f), 0.05f);
+            OfficeHudArt.AeroGlass(strip, "Card", 0f, 74f, 328f, 32f, tokens, large: false);
+            Image dotImg = UiKitAssets.Img(UiKitAssets.At(strip, "Dot", 12f, 87f, 6f, 6f), UiKitArt.White, OfficeHudArt.BlueprintCobalt);
+            dotImg.raycastTarget = false;
+            TMP_Text goalText = OfficeHudArt.OnBaseline(strip, "Goal", 28f, 94f, 286f, 13f, "", tokens.Item, tokens.Navy, HorizontalAlignmentOptions.Left, 0.4f);
             goalText.enableAutoSizing = true;
-            goalText.fontSizeMin = 12f;
-            goalText.fontSizeMax = 17f;
+            goalText.fontSizeMin = 10.5f;
+            goalText.fontSizeMax = 13f;
             goalText.overflowMode = TextOverflowModes.Ellipsis;
 
             RectTransform cash = UiKitAssets.Fill(desk, "Cash");
-            OfficeHudArt.Slant(cash, "Block", -Bleed, CashTop, CashWidth + Bleed, CashHeight, tokens.Cobalt, false, true);
-            TMP_Text cashText = Caps(OfficeHudArt.OnBaseline(cash, "Line", Margin, CashTop + 24f, CashWidth - Margin - 30f, 15f, "", tokens.Item, tokens.Paper, HorizontalAlignmentOptions.Left, 6f));
+            OfficeHudArt.AeroGel(cash, "Pill", 0f, CashTop, CashWidth, CashHeight, OfficeHudArt.BlueprintCobalt, tokens, small: false);
+            TMP_Text cashText = Caps(OfficeHudArt.OnBaseline(cash, "Line", 14f, CashTop + 19f, CashWidth - 28f, 11.5f, "", tokens.Label, Color.white, HorizontalAlignmentOptions.Left, 2f));
             CanvasGroup cashGroup = Quiet(cash);
 
             FloorRaceMemo memo = BuildMemo(root, tokens);
+            BuildVictory(root, tokens, out CanvasGroup victoryGroup, out TMP_Text victoryKicker, out TMP_Text victoryTitle, out TMP_Text victoryDetail);
 
             RectTransform transition = UiKitAssets.Node(root, "Transition");
             UiKitAssets.Stretch(transition);
@@ -108,7 +111,7 @@ namespace CloseTheDeal.Editor.FloorRace
                 var so = new SerializedObject(matchHud);
                 so.FindProperty("_memoAnnouncesTaken").boolValue = true;
                 so.ApplyModifiedPropertiesWithoutUndo();
-                GraphicMatchHud(so, tokens, lit);
+                GraphicMatchHud(so, tokens);
             }
             UiKitAssets.Set(component, "_goalText", goalText);
             UiKitAssets.Set(component, "_cashGroup", cashGroup);
@@ -116,6 +119,10 @@ namespace CloseTheDeal.Editor.FloorRace
             UiKitAssets.Set(component, "_transitionGroup", transitionGroup);
             UiKitAssets.Set(component, "_transitionTitle", title);
             UiKitAssets.Set(component, "_transitionLine", line);
+            UiKitAssets.Set(component, "_victoryGroup", victoryGroup);
+            UiKitAssets.Set(component, "_victoryKicker", victoryKicker);
+            UiKitAssets.Set(component, "_victoryTitle", victoryTitle);
+            UiKitAssets.Set(component, "_victoryDetail", victoryDetail);
             GraphicItemHud(tokens);
             root.gameObject.SetActive(false);
             return true;
@@ -125,30 +132,35 @@ namespace CloseTheDeal.Editor.FloorRace
         {
             float u = OfficeHudArt.DesignScale;
             RectTransform holder = UiKitAssets.Node(root, "Memo");
-            holder.anchorMin = new Vector2(0f, 1f);
-            holder.anchorMax = Vector2.one;
-            holder.pivot = new Vector2(0.5f, 0.5f);
-            holder.sizeDelta = new Vector2(2f * Bleed * 4f * u, BandHeight * u);
+            holder.anchorMin = holder.anchorMax = holder.pivot = new Vector2(0.5f, 1f);
+            holder.sizeDelta = new Vector2(BandWidth * u, BandHeight * u);
             holder.anchoredPosition = new Vector2(0f, -BandCentre * u);
-            holder.localRotation = Quaternion.Euler(0f, 0f, BandTilt);
+            holder.localRotation = Quaternion.identity;
             CanvasGroup group = Quiet(holder);
 
             RectTransform band = UiKitAssets.Fill(holder, "Band");
             band.pivot = new Vector2(0f, 0.5f);
-            OfficeHudArt.SlantOn(band, tokens.Cobalt, false, false);
+            OfficeHudArt.AeroGlassOn(band, tokens, large: true, alpha: 0.96f);
+            Hairline(band, "TopHair", true, OfficeHudArt.BlueprintCobalt, 2.5f);
 
             RectTransform content = UiKitAssets.Node(holder, "Content");
             content.anchorMin = content.anchorMax = content.pivot = new Vector2(0.5f, 0.5f);
-            content.sizeDelta = new Vector2(1920f, BandHeight);
+            content.sizeDelta = new Vector2(BandWidth, BandHeight);
             content.localScale = new Vector3(u, u, 1f);
             CanvasGroup contentGroup = OfficeHudArt.Group(content);
+            Caps(OfficeHudArt.OnBaseline(content, "BriefKicker", 30f, 20f, 540f, 9.5f, "[ FLOOR BRIEFING ]", tokens.Caption, OfficeHudArt.BlueprintCobalt, HorizontalAlignmentOptions.Center, 5f));
             UiTypeRole headline = tokens.Title;
-            headline.Tracking = 4f;
-            TMP_Text title = Caps(OfficeHudArt.OnBaseline(content, "Title", 260f, 72f, 1400f, 58f, "", headline, tokens.Paper, HorizontalAlignmentOptions.Center));
-            TMP_Text line = OfficeHudArt.OnBaseline(content, "Line", 260f, 106f, 1400f, 20f, "", tokens.Body, UiTokens.WithAlpha(tokens.Paper, 0.85f), HorizontalAlignmentOptions.Center);
+            headline.Tracking = 2f;
+            TMP_Text title = Caps(OfficeHudArt.OnBaseline(content, "Title", 95f, 52f, 410f, 28f, "", headline, tokens.Navy, HorizontalAlignmentOptions.Center));
+            title.enableAutoSizing = true;
+            title.fontSizeMin = 18f;
+            title.fontSizeMax = 28f;
+            title.overflowMode = TextOverflowModes.Ellipsis;
+            TMP_Text line = OfficeHudArt.OnBaseline(content, "Line", 30f, 74f, 540f, 14f, "", tokens.Body, tokens.Ink2, HorizontalAlignmentOptions.Center);
+            line.overflowMode = TextOverflowModes.Ellipsis;
             Sprite priority = OfficeHudArt.Stamp("PRIORITY_WHITE");
             Sprite acquired = OfficeHudArt.Stamp("ACQUIRED_WHITE");
-            Image stamp = OfficeHudArt.PlaceStamp(content, "Stamp", priority, 1500f, 20f, 10f, 1.2f);
+            Image stamp = OfficeHudArt.PlaceStamp(content, "Stamp", priority, 546f, 22f, 8f, 0.46f);
 
             var memo = holder.gameObject.AddComponent<FloorRaceMemo>();
             UiKitAssets.Set(memo, "_tokens", tokens);
@@ -164,13 +176,62 @@ namespace CloseTheDeal.Editor.FloorRace
             return memo;
         }
 
+        static void BuildVictory(RectTransform root, UiTokens tokens, out CanvasGroup group, out TMP_Text kicker, out TMP_Text title, out TMP_Text detail)
+        {
+            RectTransform victory = UiKitAssets.Node(root, "Victory");
+            victory.anchorMin = victory.anchorMax = victory.pivot = new Vector2(0.5f, 0.5f);
+            victory.anchoredPosition = new Vector2(0f, 128f);
+            victory.sizeDelta = new Vector2(780f, 156f);
+            group = Quiet(victory);
+            OfficeHudArt.AeroGlassOn(victory, tokens, large: true, alpha: 0.96f);
+
+            RectTransform kickerPill = UiKitAssets.Node(victory, "KickerPill");
+            kickerPill.anchorMin = kickerPill.anchorMax = kickerPill.pivot = new Vector2(0.5f, 0.5f);
+            kickerPill.anchoredPosition = new Vector2(0f, 46f);
+            kickerPill.sizeDelta = new Vector2(132f, 24f);
+            OfficeHudArt.AeroGelOn(kickerPill, OfficeHudArt.BlueprintCobalt, tokens, small: true);
+
+            kicker = Caps(Centred(kickerPill, "Kicker", 0f, 24f, "VICTORY", tokens.Caption, Color.white));
+            kicker.rectTransform.sizeDelta = new Vector2(132f, 24f);
+            kicker.fontSize = 10.5f;
+            kicker.characterSpacing = 8f;
+
+            UiTypeRole headline = tokens.Title;
+            headline.Size = 34f;
+            title = Caps(Centred(victory, "Title", 2f, 74f, string.Empty, headline, tokens.Navy));
+            title.rectTransform.sizeDelta = new Vector2(716f, 64f);
+            title.characterSpacing = 2f;
+            title.enableAutoSizing = true;
+            title.fontSizeMin = 20f;
+            title.fontSizeMax = 34f;
+            title.overflowMode = TextOverflowModes.Ellipsis;
+
+            detail = Centred(victory, "Detail", -42f, 30f, string.Empty, tokens.Body, tokens.Ink2);
+            detail.rectTransform.sizeDelta = new Vector2(716f, 28f);
+            detail.enableAutoSizing = true;
+            detail.fontSizeMin = 11f;
+            detail.fontSizeMax = 14f;
+            detail.overflowMode = TextOverflowModes.Ellipsis;
+        }
+
+        static void Hairline(Transform parent, string name, bool top, Color colour, float thickness = 1f)
+        {
+            RectTransform line = UiKitAssets.Node(parent, name);
+            line.anchorMin = new Vector2(0f, top ? 1f : 0f);
+            line.anchorMax = new Vector2(1f, top ? 1f : 0f);
+            line.pivot = new Vector2(0.5f, top ? 1f : 0f);
+            line.anchoredPosition = Vector2.zero;
+            line.sizeDelta = new Vector2(0f, thickness);
+            UiKitAssets.Img(line, null, colour);
+        }
+
         static TMP_Text Caps(TMP_Text text)
         {
             text.fontStyle |= FontStyles.UpperCase;
             return text;
         }
 
-        static void GraphicMatchHud(SerializedObject matchHud, UiTokens tokens, Material lit)
+        static void GraphicMatchHud(SerializedObject matchHud, UiTokens tokens)
         {
             var prompt = matchHud.FindProperty("_prompt").objectReferenceValue as GameObject;
             if (prompt != null)
@@ -189,13 +250,19 @@ namespace CloseTheDeal.Editor.FloorRace
                 return;
             tag.sizeDelta = new Vector2(72f, 24f);
             HideImage(tag);
-            OfficeHudArt.TagBehind(tag, tokens.Navy);
-            distance.font = tokens.Title.Font;
-            if (lit != null)
-                distance.fontSharedMaterial = lit;
-            distance.fontSize = 15f;
+            Transform oldMarkerBg = tag.Find("AeroTag");
+            if (oldMarkerBg != null)
+                Object.DestroyImmediate(oldMarkerBg.gameObject);
+            RectTransform bg = UiKitAssets.Fill(tag, "AeroTag");
+            bg.SetAsFirstSibling();
+            Image bgImg = UiKitAssets.Img(bg, UiKitArt.White, OfficeHudArt.BlueprintPaper);
+            bgImg.raycastTarget = false;
+            Image borderImg = UiKitAssets.Img(UiKitAssets.Fill(bg, "Border"), UiKitArt.Outline1, OfficeHudArt.BlueprintBorder, Image.Type.Sliced);
+            borderImg.raycastTarget = false;
+            distance.font = tokens.Item.Font;
+            distance.fontSize = 13.5f;
             distance.characterSpacing = 0f;
-            distance.color = tokens.Electric;
+            distance.color = OfficeHudArt.BlueprintCobalt;
             PrefabUtility.RecordPrefabInstancePropertyModifications(tag);
             PrefabUtility.RecordPrefabInstancePropertyModifications(distance);
         }
@@ -224,34 +291,39 @@ namespace CloseTheDeal.Editor.FloorRace
         {
             HideImage(face);
             HideImage(panel);
+
+            Transform oldTag = panel.Find("GlassTag");
+            if (oldTag != null)
+                Object.DestroyImmediate(oldTag.gameObject);
+
+            RectTransform glass = UiKitAssets.Fill(panel, "GlassTag");
+            glass.SetAsFirstSibling();
+            OfficeHudArt.AeroGlassOn(glass, tokens, large: false);
+
+            foreach (TMP_Text label in panel.GetComponentsInChildren<TMP_Text>(true))
+            {
+                if (label.name == "Key")
+                    continue;
+                label.color = tokens.Navy;
+                PrefabUtility.RecordPrefabInstancePropertyModifications(label);
+            }
+
             foreach (RectTransform child in panel.GetComponentsInChildren<RectTransform>(true))
             {
                 if (child.name == "KeyCap")
                     KeyTag(child, tokens);
             }
-
-            OfficeHudArt.TagBehind(panel, tokens.Paper);
         }
 
         static void KeyTag(RectTransform keyCap, UiTokens tokens)
         {
-            HideImage(keyCap);
             Transform parent = keyCap.parent;
+            Transform oldKeyTag = parent.Find("KeyTag");
+            if (oldKeyTag != null)
+                Object.DestroyImmediate(oldKeyTag.gameObject);
             Transform key = parent.Find("Key");
-            int index = key != null ? Mathf.Min(key.GetSiblingIndex(), keyCap.GetSiblingIndex()) : keyCap.GetSiblingIndex();
-            RectTransform tag = UiKitAssets.Node(parent, "KeyTag");
-            tag.anchorMin = keyCap.anchorMin;
-            tag.anchorMax = keyCap.anchorMax;
-            tag.pivot = keyCap.pivot;
-            tag.anchoredPosition = keyCap.anchoredPosition;
-            tag.sizeDelta = keyCap.sizeDelta;
-            tag.SetSiblingIndex(index);
-            OfficeHudArt.SlantOn(tag, tokens.Navy, true, true);
-            if (key != null && key.TryGetComponent(out TMP_Text letter))
-            {
-                letter.color = tokens.Paper;
-                PrefabUtility.RecordPrefabInstancePropertyModifications(letter);
-            }
+            TMP_Text letter = key != null ? key.GetComponent<TMP_Text>() : null;
+            OfficeHudArt.StyleKeyCap(keyCap, letter, tokens);
         }
 
         static void HideImage(Transform target)

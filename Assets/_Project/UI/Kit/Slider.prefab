@@ -404,6 +404,7 @@ MonoBehaviour:
     Dashed: {fileID: 5996381725280939551}
     Shadow: {fileID: 580494630513267943}
     Label: {fileID: 8471996034888552776}
+    V3FocusMark: {fileID: 0}
     Inks:
     - {fileID: 4167916078692786428}
     Underline: {fileID: 0}

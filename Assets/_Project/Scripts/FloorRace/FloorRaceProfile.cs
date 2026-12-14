@@ -23,9 +23,15 @@ namespace CloseTheDeal.FloorRace
         [Tooltip("How generated floors are laid out: plate size, room mix, fair-start distances and how many storeys the building has.")]
         public FloorGenProfile Floors;
 
+        [Tooltip("Soft floor timer in seconds before overtime reveals the briefcase beacon even on floor 1 (0 = off).")]
+        [Range(0f, 300f)] public float FloorTimeLimitSeconds = 120f;
+
         [Header("The lift")]
         [Tooltip("Seconds the lift doors take to close or open. Shorter makes boarding snappier; under 0.4 players get shut out mid-step.")]
         [Range(0.2f, 3f)] public float DoorSeconds = 0.8f;
+
+        [Tooltip("Seconds the carrier waits in the exit lift for straggling teammates before the doors close anyway (0 = wait forever).")]
+        [Range(0f, 15f)] public float BoardingGraceSeconds = 5f;
 
         [Tooltip("Seconds between the doors closing and everyone arriving on the next floor's loading screen. Longer lets the closing doors read.")]
         [Range(0f, 3f)] public float DepartHoldSeconds = 0.7f;
@@ -41,7 +47,7 @@ namespace CloseTheDeal.FloorRace
         [Range(0.2f, 3f)] public float BuildLeadSeconds = 0.5f;
 
         [Tooltip("Seconds the firm without the briefcase gets on the new floor before the lift doors open on the firm that has it. Longer favours the firm that lost the last floor.")]
-        [Range(0f, 30f)] public float HeadStartSeconds = 12f;
+        [Range(0f, 30f)] public float HeadStartSeconds = 6f;
 
         [Tooltip("Seconds after arriving before the floor below is removed. It only needs to outlast a slow client's arrival.")]
         [Range(0.2f, 5f)] public float TeardownSeconds = 1f;

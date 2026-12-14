@@ -132,14 +132,16 @@ namespace CloseTheDeal.UI
             if (_body == null)
                 return;
             Vector2 size = _area.rect.size;
-            float edge = Mathf.Min(_safeEdge, size.x * 0.25f, size.y * 0.25f);
-            Vector2 min = new(edge, edge);
-            Vector2 max = size - min;
+            float side = Mathf.Min(Mathf.Max(_safeEdge, 64f), size.x * 0.25f);
+            float top = Mathf.Min(Mathf.Max(_safeEdge, 112f), size.y * 0.25f);
+            float bottom = Mathf.Min(Mathf.Max(_safeEdge, 148f), size.y * 0.25f);
+            Vector2 min = new(side, bottom);
+            Vector2 max = new(size.x - side, size.y - top);
             bool inside = canvasPoint.x >= min.x && canvasPoint.x <= max.x && canvasPoint.y >= min.y && canvasPoint.y <= max.y;
             bool inView = inFront && inside;
 
-            Vector2 centre = size * 0.5f;
-            Vector2 half = max - centre;
+            Vector2 centre = (min + max) * 0.5f;
+            Vector2 half = (max - min) * 0.5f;
             Vector2 dir = inView ? Vector2.up : Direction(canvasPoint, centre);
             bool wasOnEdge = _onEdge;
             _onEdge = !inView;

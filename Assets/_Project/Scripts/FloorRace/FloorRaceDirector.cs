@@ -1,6 +1,7 @@
 using System;
 using CloseTheDeal.Combat;
 using CloseTheDeal.FloorGen;
+using CloseTheDeal.Glass;
 using CloseTheDeal.MatchMode;
 using CloseTheDeal.Net;
 using CloseTheDeal.Profile;
@@ -147,6 +148,10 @@ namespace CloseTheDeal.FloorRace
             _state.OnChange -= OnStateSynced;
             TimeManager.OnTick -= OnTick;
             PropStream.ClearBuilding();
+            if (_oldFloor?.Root != null)
+                GlassRegistry.Instance?.UnindexFloor(_oldFloor.Root.transform);
+            if (_floor?.Root != null)
+                GlassRegistry.Instance?.UnindexFloor(_floor.Root.transform);
             _builder.TearDown(_oldFloor);
             _builder.TearDown(_floor);
             _oldFloor = null;
@@ -184,19 +189,29 @@ namespace CloseTheDeal.FloorRace
                 return;
 
             bool goingUp = _floor != null && _floor.Layout.Seed == state.Seed && state.Floor == _floor.Layout.Floor + 1;
+            if (_oldFloor?.Root != null)
+                GlassRegistry.Instance?.UnindexFloor(_oldFloor.Root.transform);
             _builder.TearDown(_oldFloor);
             _oldFloor = null;
             if (goingUp)
                 _oldFloor = _floor;
             else
+            {
+                if (_floor?.Root != null)
+                    GlassRegistry.Instance?.UnindexFloor(_floor.Root.transform);
                 _builder.TearDown(_floor);
+            }
 
             FloorLayout layout = FloorGenerator.Generate(state.Seed, state.Floor, _profile.Floors);
             if (!layout.Valid)
                 Debug.LogError($"[Floor Race] Floor {state.Floor} of seed {state.Seed} failed its checks: {string.Join(" ", layout.Problems)}");
             _floor = _builder.Build(layout);
             if (_floor != null)
+            {
+                if (_floor.Root != null)
+                    GlassRegistry.Instance?.IndexFloor(_floor.Root.transform, layout.Floor);
                 OnFloorBuilt?.Invoke(_floor);
+            }
         }
 
         void OnTick()
@@ -212,6 +227,8 @@ namespace CloseTheDeal.FloorRace
                 _oldFloor.ExitDoors?.Set(0f);
                 if (state.Stage != RaceStage.Building && (state.Stage != RaceStage.HeadStart || since >= _profile.TeardownSeconds))
                 {
+                    if (_oldFloor.Root != null)
+                        GlassRegistry.Instance?.UnindexFloor(_oldFloor.Root.transform);
                     _builder.TearDown(_oldFloor);
                     _oldFloor = null;
                 }
@@ -316,11 +333,14 @@ namespace CloseTheDeal.FloorRace
             return room != null ? room.Name : string.Empty;
         }
 
+        /// <summary>True when a floor has hit its overtime limit and reveals the briefcase beacon.</summary>
+        public bool FloorOvertime => Stage == RaceStage.Playing && _profile != null && _profile.FloorTimeLimitSeconds > 0f && StageSeconds >= _profile.FloorTimeLimitSeconds;
+
         public int CurrentFloor => Floor;
 
         public bool BriefcaseHidden(BriefcaseStatus status)
         {
-            return Floor <= 1 && status.LastCarrierFirm == MatchDirector.NoFirm;
+            return Floor <= 1 && status.LastCarrierFirm == MatchDirector.NoFirm && !FloorOvertime;
         }
 
         public string PlaceLabel(BriefcaseStatus status)

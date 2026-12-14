@@ -176,6 +176,7 @@ MonoBehaviour:
   HeadFromHeight: 1.5
   MagazineSize: 30
   ReloadSeconds: 1.7
+  EmptyReloadRack: {fileID: 0}
   EquipSeconds: 0.3
   HitShove: 0
   HitControlLoss: 0

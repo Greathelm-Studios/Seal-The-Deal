@@ -19,13 +19,13 @@ namespace CloseTheDeal.UI
 
         [Header("Shape at 100% (pixels)")]
         [Tooltip("Width of the centre dot's core.")]
-        [SerializeField] float _dotSize = 4f;
+        [SerializeField] float _dotSize = 2f;
         [Tooltip("Length of each arm's core.")]
-        [SerializeField] float _armLength = 8f;
+        [SerializeField] float _armLength = 5f;
         [Tooltip("Thickness of each arm's core.")]
-        [SerializeField] float _armThickness = 2f;
+        [SerializeField] float _armThickness = 1f;
         [Tooltip("Empty space between the centre and where each arm starts.")]
-        [SerializeField] float _gap = 4f;
+        [SerializeField] float _gap = 5f;
         [Tooltip("Width of the outline around every part. Stays 1 px at every size.")]
         [SerializeField] float _outline = 1f;
 
@@ -88,7 +88,7 @@ namespace CloseTheDeal.UI
             CrosshairStyle style = UiSettings.CrosshairStyle;
             float scale = UiSettings.CrosshairSize / 100f;
             Color core = ColourOf(UiSettings.CrosshairColour);
-            Color edge = _tokens.Black;
+            Color edge = UiTokens.WithAlpha(_tokens.Black, 0.48f);
 
             bool dot = style != CrosshairStyle.Cross;
             bool arms = style != CrosshairStyle.Dot;

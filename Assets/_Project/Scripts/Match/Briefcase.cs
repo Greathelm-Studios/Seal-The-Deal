@@ -64,7 +64,9 @@ namespace CloseTheDeal.MatchMode
         internal Vector3 LastCarrierPosition;
 
         /// <summary>World-space centre of the case.</summary>
-        public Vector3 Centre => transform.TransformPoint(_centreLocal);
+        public Vector3 Centre => _state == BriefcaseState.Carried && _visual != null
+            ? _visual.position
+            : transform.TransformPoint(_centreLocal);
 
         public Vector3 Position => _rigidbody.position;
 

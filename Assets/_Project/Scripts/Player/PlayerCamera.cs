@@ -66,6 +66,13 @@ namespace CloseTheDeal.Player
         /// <summary>How far the view looks down (positive) or up (negative), in degrees from level.</summary>
         public float Pitch => _pitch;
 
+        /// <summary>Snaps the camera look yaw and pitch explicitly (e.g. inward on floor spawn).</summary>
+        public void SetLook(float yaw, float pitch = 0f)
+        {
+            _yaw = yaw;
+            _pitch = pitch;
+        }
+
         /// <summary>True while the camera is pulled out watching the local player's ragdoll (dead or knocked out).</summary>
         public bool InRagdollView => _ragdollBlend > 0.001f;
 

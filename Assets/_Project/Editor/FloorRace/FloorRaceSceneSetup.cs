@@ -7,6 +7,7 @@ using CloseTheDeal.Editor.UI;
 using CloseTheDeal.FloorRace;
 using CloseTheDeal.Integration;
 using CloseTheDeal.MatchMode;
+using CloseTheDeal.UI;
 using FishNet.Object;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -83,13 +84,15 @@ namespace CloseTheDeal.Editor.FloorRace
             GreyboxSceneSetup.EnsurePlayRig(SpawnA, SpawnB);
             EditorSceneManager.SaveScene(scene, ScenePath);
             OfficeLook.Apply(askFirst: false);
+            UiKitSetup.BuildAssets(true);
 
+            LobbyLaneSetup.AddReceptionToOpenScene(new Vector3(-80f, 0f, 0f), out Transform[] lobbySpawns);
             GameModeLaneSetup.AddMatch();
             AddStartingLoadout(problems);
             // Health, ammo and hit marks; it leaves the pistol-only loadout above alone.
             ShootingLaneSetup.AddToOpenSceneWithOfficeHud();
             PickupsLaneSetup.BuildPromptCanvas();
-            AddIntegration(problems);
+            AddIntegration(lobbySpawns, problems);
             // A new scene unloads unused assets; references taken before it would save as "none".
             AddRace(Need<FloorRaceProfile>(profilePath, problems), problems);
             if (!FloorRaceHudSetup.AddToOpenScene())
@@ -113,7 +116,14 @@ namespace CloseTheDeal.Editor.FloorRace
             var menu = Object.FindAnyObjectByType<CloseTheDeal.UI.GameMenu>();
             var readout = menu != null ? menu.transform.Find("Hud/KitNetworkReadout") as RectTransform : null;
             if (readout != null)
-                readout.anchoredPosition = new Vector2(36f, 136f);
+            {
+                readout.anchorMin = readout.anchorMax = readout.pivot = Vector2.one;
+                readout.anchoredPosition = new Vector2(-16f, -16f);
+                readout.sizeDelta = new Vector2(424f, 60f);
+                var plate = readout.Find("Plate") as RectTransform;
+                var tokens = AssetDatabase.LoadAssetAtPath<UiTokens>("Assets/_Project/UI/Tokens/UiTokens.asset");
+                UiKitSetup.StyleReadoutPlate(plate, tokens);
+            }
         }
 
         static FloorRaceProfile EnsureRaceProfile(List<string> problems)
@@ -177,7 +187,7 @@ namespace CloseTheDeal.Editor.FloorRace
             go.AddComponent<StartingLoadout>().Weapons = new[] { Need<WeaponDefinition>(PistolPath, problems) };
         }
 
-        static void AddIntegration(List<string> problems)
+        static void AddIntegration(Transform[] lobbySpawns, List<string> problems)
         {
             var go = new GameObject("Integration");
             go.AddComponent<SharedHands>();
@@ -185,6 +195,14 @@ namespace CloseTheDeal.Editor.FloorRace
             var serialized = new SerializedObject(guns);
             GreyboxSceneSetup.SetReference(serialized, "_map", Need<GunPickupMap>(GunMapPath, problems));
             serialized.ApplyModifiedPropertiesWithoutUndo();
+
+            var flow = go.AddComponent<LobbyRunFlow>();
+            var flowSo = new SerializedObject(flow);
+            SerializedProperty spawns = flowSo.FindProperty("_lobbySpawns");
+            spawns.arraySize = lobbySpawns.Length;
+            for (int i = 0; i < lobbySpawns.Length; i++)
+                spawns.GetArrayElementAtIndex(i).objectReferenceValue = lobbySpawns[i];
+            flowSo.ApplyModifiedPropertiesWithoutUndo();
         }
 
         static void AddRace(FloorRaceProfile profile, List<string> problems)

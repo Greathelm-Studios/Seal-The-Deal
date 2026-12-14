@@ -24,6 +24,16 @@ namespace CloseTheDeal.UI
         public const int DefaultCap = 0;
 
         static int _defaultQuality = -1;
+        static bool _backgroundHost;
+
+        /// <summary>Bypass VSync when hosting in the background so macOS DisplayLink doesn't throttle server ticks.</summary>
+        public static void SetBackgroundHost(bool active)
+        {
+            if (_backgroundHost == active)
+                return;
+            _backgroundHost = active;
+            ApplyTiming();
+        }
 
         public static int Mode
         {
@@ -158,7 +168,20 @@ namespace CloseTheDeal.UI
         {
             ApplyQuality();
             ApplyTiming();
-            ApplyDisplay();
+            if (!HasCliDisplayOverride())
+                ApplyDisplay();
+        }
+
+        static bool HasCliDisplayOverride()
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (string.Equals(args[i], "-screen-fullscreen", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(args[i], "-screen-width", StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
         }
 
         static void ApplyQuality() => QualitySettings.SetQualityLevel(Quality, true);
@@ -166,6 +189,13 @@ namespace CloseTheDeal.UI
         // Quality levels carry their own vsync, so timing must be applied after quality.
         static void ApplyTiming()
         {
+            if (_backgroundHost && !Application.isEditor)
+            {
+                QualitySettings.vSyncCount = 0;
+                Application.targetFrameRate = 60;
+                return;
+            }
+
             QualitySettings.vSyncCount = VSync ? 1 : 0;
             Application.targetFrameRate = VSync ? -1 : Caps[FrameCap];
         }
@@ -181,6 +211,7 @@ namespace CloseTheDeal.UI
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
         {
+            _backgroundHost = false;
             _defaultQuality = QualitySettings.GetQualityLevel(); // The project's own level, before any saved one.
 #if UNITY_EDITOR
             // In the Editor these are the project's own settings: put them back when Play Mode ends.

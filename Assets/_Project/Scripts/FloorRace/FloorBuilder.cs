@@ -69,11 +69,11 @@ namespace CloseTheDeal.FloorRace
         const float BelowHeight = 40f, SlabThickness = 0.2f, BelowGap = 0.01f;
         // Two storeys and a clear one between, so the next floor can stand above the old one.
         const float MinFloorPitch = 3f * FloorLayout.StoreyHeight;
-        const float LightHeight = 4.05f, CeilingLineDrop = 0.012f;
+        const float LightHeight = 4.05f, CeilingLineDrop = 0.015f;
         // The inside face of the car's back wall is 1.715 m from its centre (measured on a built floor). The back is solid, not glass.
         const float ShaftLightReach = 1.7f, ShaftLightStep = 1.5f;
         static readonly Vector2 ShaftLightSize = new(3f, 0.07f);
-        const float BandWidth = 0.3f, BandLift = 0.012f, SloganWidth = 3.6f, TextGap = 0.004f;
+        const float BandWidth = 0.3f, BandLift = 0.015f, SloganWidth = 3.6f, TextGap = 0.008f;
         const float SillHeight = 0.6f, ClearHeight = 4.3f, BounceLift = 0.15f, BounceAngle = 160f, BounceInner = 40f, WallClearance = 0.5f;
         const float MirrorHeight = 1f, MirrorDepth = 0.42f, MirrorMargin = 0.4f, MirrorBlend = 0.2f, MirrorFar = 120f;
         static readonly Vector3 IndicatorAt = new(2f, 2.66f, 0.044f);

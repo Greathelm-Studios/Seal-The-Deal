@@ -18,5 +18,5 @@ MonoBehaviour:
   _maxImbalance: 1
   _requireBothFirms: 1
   _startHoldSeconds: 1
-  _interactRange: 2.6
-  _interactAim: 0.8
+  _interactRange: 3.8
+  _interactAim: 0.6

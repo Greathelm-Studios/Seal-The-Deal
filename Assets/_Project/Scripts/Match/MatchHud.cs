@@ -6,6 +6,7 @@ using UnityEngine.UI;
 namespace CloseTheDeal.MatchMode
 {
     /// <summary>In-match HUD for the briefcase (tracker, countdown, notices, prompts, marker) built from the UI kit. Design: docs/systems/MATCH.md.</summary>
+    [DefaultExecutionOrder(210)]
     public sealed class MatchHud : MonoBehaviour, IUiAnimated
     {
         [Header("Wiring")]

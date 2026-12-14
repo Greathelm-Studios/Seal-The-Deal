@@ -1,4 +1,5 @@
 using CloseTheDeal.Combat;
+using CloseTheDeal.Integration;
 using CloseTheDeal.MatchMode;
 using CloseTheDeal.Player;
 using CloseTheDeal.Records;
@@ -32,6 +33,10 @@ namespace CloseTheDeal.FloorRace
         [SerializeField] CanvasGroup _transitionGroup;
         [SerializeField] TMP_Text _transitionTitle;
         [SerializeField] TMP_Text _transitionLine;
+        [SerializeField] CanvasGroup _victoryGroup;
+        [SerializeField] TMP_Text _victoryKicker;
+        [SerializeField] TMP_Text _victoryTitle;
+        [SerializeField] TMP_Text _victoryDetail;
 
         [Header("Graphic look (optional parts)")]
         [Tooltip("The cyan cut on the floor slab: it blinks once when the goal changes.")]
@@ -89,6 +94,11 @@ namespace CloseTheDeal.FloorRace
         Health _localHealth;
         int _briefFloor = -1;
         bool _oursWasCarried;
+        bool _memoIsAcquired;
+        bool _shownVictory;
+        Image _victoryPill;
+        Color _victoryPillDefault;
+        bool _victoryPillCached;
 
         void Awake()
         {
@@ -109,10 +119,14 @@ namespace CloseTheDeal.FloorRace
             _race.OnCashEarned += OnCashEarned;
             _cashGroup.alpha = 0f;
             _transitionGroup.alpha = 0f;
+            if (_victoryGroup != null)
+                _victoryGroup.alpha = 0f;
+            _shownVictory = false;
         }
 
         void OnDisable()
         {
+            PlayerInputReader.TransitionFrozen = false;
             if (_race != null)
                 _race.OnCashEarned -= OnCashEarned;
         }
@@ -126,11 +140,19 @@ namespace CloseTheDeal.FloorRace
 
         void Update()
         {
-            bool live = _match.IsLive && _race.Current != null;
+            bool inLobby = LobbyRoom.Instance != null && ((_match.Phase == MatchPhase.Waiting && _race.Stage == RaceStage.Idle)
+                || (_match.Phase == MatchPhase.Ended && PlayerMotor.Local != null && LobbyRoom.Instance.Contains(PlayerMotor.Local.transform.position)));
+            bool live = _match.IsLive && _race.Current != null && !inLobby;
             if (_root.activeSelf != live)
                 _root.SetActive(live);
             if (!live)
+            {
+                PlayerInputReader.TransitionFrozen = false;
+                _shownVictory = false;
+                if (_victoryGroup != null)
+                    _victoryGroup.alpha = 0f;
                 return;
+            }
 
             FloorRaceState state = _race.State;
             if (state.Floor != _shownFloor)
@@ -162,9 +184,11 @@ namespace CloseTheDeal.FloorRace
             RefreshFirm();
             RefreshGoal(state);
             RefreshTransition(state);
+            bool won = _match.Phase == MatchPhase.Ended;
             bool down = LocalDown();
-            RefreshDesk(down);
-            RefreshMemo(state, down);
+            RefreshDesk(down || won);
+            RefreshMemo(state, down || won);
+            RefreshVictory(won);
             AnimateGoal();
             PunchFloor();
             if (_cashGroup.alpha > 0f && Time.unscaledTime >= _cashUntil)
@@ -311,12 +335,63 @@ namespace CloseTheDeal.FloorRace
             _deskGroup.alpha = Mathf.MoveTowards(alpha, target, step);
         }
 
+        void RefreshVictory(bool won)
+        {
+            if (_victoryGroup == null)
+                return;
+
+            float target = won ? 1f : 0f;
+            if (!Mathf.Approximately(_victoryGroup.alpha, target))
+                _victoryGroup.alpha = Mathf.MoveTowards(_victoryGroup.alpha, target, Time.unscaledDeltaTime / DeskInSeconds);
+            if (!won)
+            {
+                _shownVictory = false;
+                return;
+            }
+            if (_shownVictory)
+                return;
+
+            _shownVictory = true;
+            MatchSnapshot result = _match.Snapshot;
+            int own = FirmMember.Local != null ? FirmMember.Local.Firm : MatchDirector.NoFirm;
+            if (_victoryKicker != null)
+            {
+                _victoryKicker.text = result.Winner == MatchDirector.NoFirm ? "MATCH COMPLETE" : own == result.Winner ? "VICTORY" : "DEFEAT";
+                if (!_victoryPillCached)
+                {
+                    _victoryPillCached = true;
+                    Transform dome = _victoryKicker.transform.parent != null ? _victoryKicker.transform.parent.Find("AeroDome") : null;
+                    if (dome != null && dome.TryGetComponent(out Image pill))
+                    {
+                        _victoryPill = pill;
+                        _victoryPillDefault = pill.color;
+                    }
+                }
+                if (_victoryPill != null)
+                {
+                    _victoryPill.color = result.Winner == MatchDirector.NoFirm
+                        ? new Color(0.36f, 0.42f, 0.50f, 1f)
+                        : own == result.Winner
+                            ? _victoryPillDefault
+                            : new Color(0.78f, 0.16f, 0.22f, 1f);
+                }
+            }
+            if (_victoryTitle != null)
+                _victoryTitle.text = result.Winner == MatchDirector.NoFirm ? "NO DEAL" : _match.FirmName(result.Winner).ToUpperInvariant() + " SEALED THE DEAL";
+            if (_victoryDetail != null)
+            {
+                string reason = _match.ReasonLine(result, own);
+                _victoryDetail.text = string.IsNullOrEmpty(reason) ? "Returning to reception..." : reason + "  ·  Returning to reception...";
+            }
+        }
+
         void RefreshMemo(FloorRaceState state, bool down)
         {
             if (_memo == null)
                 return;
             if (down)
             {
+                _memoIsAcquired = false;
                 if (_memo.Showing)
                     _memo.HideNow();
                 return;
@@ -326,6 +401,7 @@ namespace CloseTheDeal.FloorRace
             {
                 _briefFloor = -1;
                 _oursWasCarried = false;
+                _memoIsAcquired = false;
                 return;
             }
 
@@ -333,13 +409,23 @@ namespace CloseTheDeal.FloorRace
             BriefcaseStatus status = _match.CaseStatus;
             bool ours = local != null && status.State == BriefcaseState.Carried && status.CarrierFirm == local.Firm;
             bool settled = state.Stage == RaceStage.Playing && _transitionGroup.alpha <= 0f;
+            if (!ours && _memoIsAcquired)
+            {
+                if (_memo.Showing)
+                    _memo.HideNow();
+                _memoIsAcquired = false;
+            }
             if (ours && !_oursWasCarried && settled)
+            {
                 _memo.Show(AcquiredTitle, _acquiredLine, FloorRaceMemo.Stamp.Acquired);
+                _memoIsAcquired = true;
+            }
             _oursWasCarried = ours;
 
             if (settled && _goal == Goal.FindCase && state.Floor != _briefFloor)
             {
                 _briefFloor = state.Floor;
+                _memoIsAcquired = false;
                 _memo.Show(BriefTitle, BriefLine, FloorRaceMemo.Stamp.Priority);
             }
         }
@@ -382,6 +468,7 @@ namespace CloseTheDeal.FloorRace
             };
             if (!Mathf.Approximately(alpha, _transitionGroup.alpha))
                 _transitionGroup.alpha = alpha;
+            PlayerInputReader.TransitionFrozen = _transitionGroup.alpha > 0.25f && !_riding;
             if (alpha <= 0f || (state.Stage == _titleStage && state.Floor == _titleFloor && state.LiftFirm == _titleFirm))
                 return;
 

@@ -16,6 +16,8 @@ namespace CloseTheDeal.UI
         [SerializeField] UiScreenStack _stack;
         [Tooltip("The first screen: the title and main menu.")]
         [SerializeField] TitleScreen _title;
+        [Tooltip("Join a friend's lobby, enter a room code, or connect locally.")]
+        [SerializeField] JoinPanel _joinPanel;
         [Tooltip("Hosting, joining and loading: the wait, with Cancel. Opens over the title while the lobby is busy.")]
         [SerializeField] SessionPanel _session;
         [Tooltip("What went wrong and how to fix it. Opens over the title when the lobby reports a problem.")]
@@ -39,6 +41,8 @@ namespace CloseTheDeal.UI
             if (_title != null)
                 _title.Bind(_menu);
             SteamLobby lobby = _menu != null ? _menu.Lobby : null;
+            if (_joinPanel != null)
+                _joinPanel.Bind(lobby, _title);
             if (_session != null)
                 _session.Bind(lobby, _title);
             if (_problem != null)
@@ -54,6 +58,8 @@ namespace CloseTheDeal.UI
         public UiScreenStack Stack => _stack;
 
         public TitleScreen Title => _title;
+
+        public JoinPanel Join => _joinPanel;
 
         void OnEnable()
         {
@@ -172,7 +178,7 @@ namespace CloseTheDeal.UI
                 return;
             }
 
-            if (ours)
+            if (ours || top == _joinPanel)
                 _stack.Replace(want);
             else if (top == _title)
                 _stack.Push(want);

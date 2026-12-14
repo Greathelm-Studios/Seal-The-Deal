@@ -30,26 +30,26 @@ Material:
     m_Ints: []
     m_Floats:
     - _BlurMix: 1
-    - _BorderAlpha: 0.38
+    - _BorderAlpha: 0.3
     - _ColorMask: 15
     - _EdgeLight: 0
-    - _FallbackAlpha: 0.72
+    - _FallbackAlpha: 0.68
     - _Highlight: 0.95
     - _Mullions: 0
-    - _Radius: 3
-    - _SpecAlpha: 0.22
-    - _SpecHeight: 0.42
+    - _Radius: 14
+    - _SpecAlpha: 0.34
+    - _SpecHeight: 0.54
     - _Stencil: 0
     - _StencilComp: 8
     - _StencilOp: 0
     - _StencilReadMask: 255
     - _StencilWriteMask: 255
-    - _StreakAlpha: 0.16
+    - _StreakAlpha: 0.13
     - _StreakAt: 0.74
     - _StreakWidth: 26
-    - _TintAlpha: 0.45
+    - _TintAlpha: 0.42
     m_Colors:
-    - _BorderColor: {r: 0.06699998, g: 0.10599997, b: 0.21999997, a: 1}
+    - _BorderColor: {r: 0.32, g: 0.52, b: 0.78, a: 1}
     - _ClipRect: {r: -32767, g: -32767, b: 32767, a: 32767}
     - _EdgeColor: {r: 0.12499998, g: 0.831, b: 0.902, a: 1}
     - _SheenColor: {r: 0.953, g: 0.95699996, b: 0.95699996, a: 1}

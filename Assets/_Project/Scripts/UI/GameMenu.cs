@@ -161,16 +161,17 @@ namespace CloseTheDeal.UI
             if (!_inGame)
                 return;
 
-            // With the kit drawing the menu, Esc / B / Start close it there (one owner per press); here they only open it.
+            // With the kit drawing the menu, Esc / B / Start close it there (one owner per press); other cursor-holding
+            // in-game screens (FittingRoom) handle Cancel themselves instead of GameMenu hijacking Esc.
             bool kitCloses = _gameMenuHandedOff && _open && KitMenuUp;
-            if (MenuButtonPressed() && !kitCloses && Time.frameCount != _closedFrame) // not the press that just closed it from outside
+            if (MenuButtonPressed() && !kitCloses && !CursorHeld && Time.frameCount != _closedFrame) // not the press that just closed it from outside
             {
                 if (_open)
                     Close();
                 else
                     SetOpen(true);
             }
-            else if (!_open && !_lockOnRelease && Cursor.lockState != CursorLockMode.Locked && !CursorHeld)
+            else if (!_open && !_lockOnRelease && !PlayerInputReader.ScriptedCapture && Cursor.lockState != CursorLockMode.Locked && !CursorHeld)
             {
                 if (CursorFree)
                     ApplyCursor(); // The holder was destroyed without releasing: the mouse goes back to the game.
@@ -181,7 +182,7 @@ namespace CloseTheDeal.UI
 
         void TrackGame()
         {
-            bool inGame = PlayerMotor.Local != null;
+            bool inGame = PlayerMotor.Local != null && (_lobby == null || _lobby.IsActive);
             if (inGame == _inGame)
                 return;
 
@@ -312,6 +313,7 @@ namespace CloseTheDeal.UI
 
         void Refresh()
         {
+            TrackGame();
             bool active = _lobby.IsActive;
             bool local = _lobby.LocalMode;
 

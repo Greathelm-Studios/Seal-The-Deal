@@ -36,10 +36,13 @@ namespace CloseTheDeal.Glass
         /// <summary>How far, in metres, off the glass's own sheet a collider or frost band may sit and still belong to it.</summary>
         const float SheetSlack = 0.005f;
 
+        const uint FloorIdStride = 10000u;
+
         // Each entry is a pane number, plus one bit for which way its shards flew.
         readonly SyncHashSet<uint> _broken = new();
         readonly HashSet<uint> _brokenIds = new();
         readonly Dictionary<uint, GlassPane> _panes = new();
+        readonly Dictionary<Transform, List<uint>> _floorIds = new();
         readonly List<GlassPane> _paneList = new();
         readonly List<GlassPane> _found = new();
         readonly List<Renderer> _renderers = new();
@@ -152,6 +155,52 @@ namespace CloseTheDeal.Glass
             _brokenIds.Add(id);
             if (_panes.TryGetValue(id, out GlassPane pane) && pane != null)
                 pane.SetBroken(true, live, (entry & AgainstNormalBit) == 0, _profile);
+        }
+
+        /// <summary>Indexes glass on a runtime-built procedural floor with deterministic floor-scoped IDs.</summary>
+        public void IndexFloor(Transform floorRoot, int floorNumber)
+        {
+            if (floorRoot == null || floorNumber <= 0)
+                return;
+
+            UnindexFloor(floorRoot);
+            AddMaterialPanes(floorRoot);
+            _found.Clear();
+            floorRoot.GetComponentsInChildren(true, _found);
+            uint next = (uint)floorNumber * FloorIdStride;
+            var ids = new List<uint>(_found.Count);
+            foreach (GlassPane pane in _found)
+            {
+                Register(pane, next);
+                ids.Add(next);
+                next++;
+            }
+            _floorIds[floorRoot] = ids;
+        }
+
+        /// <summary>Removes a torn-down procedural floor's glass panes from the registry.</summary>
+        public void UnindexFloor(Transform floorRoot)
+        {
+            if (floorRoot == null || !_floorIds.TryGetValue(floorRoot, out List<uint> ids))
+                return;
+
+            for (int i = 0; i < ids.Count; i++)
+            {
+                uint id = ids[i];
+                if (_panes.TryGetValue(id, out GlassPane pane))
+                {
+                    _panes.Remove(id);
+                    if (pane != null)
+                        _paneList.Remove(pane);
+                }
+                _brokenIds.Remove(id);
+                if (IsServerStarted)
+                {
+                    _broken.Remove(id);
+                    _broken.Remove(id | AgainstNormalBit);
+                }
+            }
+            _floorIds.Remove(floorRoot);
         }
 
         void RestoreAll()
@@ -375,6 +424,7 @@ namespace CloseTheDeal.Glass
             RestoreAll();
             _panes.Clear();
             _paneList.Clear();
+            _floorIds.Clear();
         }
     }
 }

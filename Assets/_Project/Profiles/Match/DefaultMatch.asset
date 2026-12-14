@@ -18,7 +18,7 @@ MonoBehaviour:
   OwnFirmColour: {r: 0, g: 0.9, b: 1, a: 1}
   RivalFirmColour: {r: 1, g: 0.62, b: 0.106, a: 1}
   LooseColour: {r: 0.42, g: 0.3, b: 0.22, a: 1}
-  CountdownSeconds: 5
+  CountdownSeconds: 2
   MatchSeconds: 900
   CapWarningSeconds: 60
   BriefcasePrefab: {fileID: 6831599298344535723, guid: cffa4987ab56d4f5694035ec80627290, type: 3}

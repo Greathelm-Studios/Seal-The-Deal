@@ -1,5 +1,9 @@
 using System.Collections.Generic;
 using CloseTheDeal.Combat;
+using CloseTheDeal.Customisation;
+using CloseTheDeal.Integration;
+using CloseTheDeal.Items;
+using CloseTheDeal.Lobby;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -35,7 +39,7 @@ namespace CloseTheDeal.Player
         // and comes back once the reload has taken this much of the hand off the gun. WHY half and not nothing:
         // the cuff's edge is partly skinned to the hand, and at nothing it was dragged into a spiked point; at
         // half the hand is hidden inside the modelled hand's palm and the cuff only narrows a little.
-        const float FoldedHandScale = 0.5f, SupportHandLeavesAt = 0.05f;
+        const float FoldedHandScale = 0.001f, SupportHandLeavesAt = 0.05f;
 
         /// <summary>Name of a held model's child that is a left hand modelled round the weapon; while it is shown, the body's own left hand is hidden.</summary>
         public const string SupportHandName = "SupportHand";
@@ -63,6 +67,7 @@ namespace CloseTheDeal.Player
 
         PlayerMotor _motor;
         Health _health;
+        ItemCarrier _carrier;
         PlayerViewmodel _view;
         ViewmodelProfile _profile;
         ViewmodelArms _source;
@@ -173,6 +178,7 @@ namespace CloseTheDeal.Player
 
             FindHandMeshes(transform);
             _health = _motor.GetComponent<Health>();
+            _carrier = _motor.GetComponent<ItemCarrier>();
             gameObject.AddComponent<HeldWeaponSettle>().Follow(this);
             _ready = true;
 
@@ -533,9 +539,19 @@ namespace CloseTheDeal.Player
 
             if (_view.IsReloading && _health != null && _health.IsIncapacitated)
                 _view.CancelReload();
-            ShowOwnHand(!_ownHandHidden, _ownHandHidden && _rackHand != null && _view.ReloadRackClip != null);
+            if (!_gunHiddenForDown)
+                ShowOwnHand(!_ownHandHidden, _ownHandHidden && _rackHand != null && _view.ReloadRackClip != null);
             AnimateSlide(Time.deltaTime);
             Hold(false);
+        }
+
+        bool IsHolstered()
+        {
+            if (_motor != null && LobbyRoom.Instance != null && LobbyRoom.Instance.Contains(_motor.transform.position))
+                return true;
+            if (PlayerMotor.Local == _motor && FittingRoom.Instance != null && FittingRoom.Instance.IsOpen)
+                return true;
+            return _carrier != null && _carrier.Held != null;
         }
 
         internal void Hold(bool afterRagdoll)
@@ -544,12 +560,26 @@ namespace CloseTheDeal.Player
                 return;
 
             bool down = _health != null && _health.IsIncapacitated;
-            if (_gun != null && down != _gunHiddenForDown)
+            bool hidden = down || IsHolstered();
+            if (hidden != _gunHiddenForDown)
             {
-                _gunHiddenForDown = down;
-                _gun.gameObject.SetActive(!down);
+                _gunHiddenForDown = hidden;
+                if (_gun != null)
+                    _gun.gameObject.SetActive(!hidden);
+                if (hidden)
+                {
+                    ShowSupportHand(false);
+                    ShowOwnHand(true);
+                    _grip.Relax();
+                    if (_leftArm)
+                        _support.Relax();
+                }
+                else
+                {
+                    ShowOwnHand(_gun == null || _gun.Find(HeldHandName) == null);
+                }
             }
-            if (down)
+            if (hidden)
                 return;
 
             PlayerCamera bodyEye = PlayerMotor.Local == _motor ? PlayerCamera.Instance : null;

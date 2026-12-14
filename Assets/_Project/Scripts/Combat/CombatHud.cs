@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using CloseTheDeal.Integration;
+using CloseTheDeal.Lobby;
 using CloseTheDeal.Player;
 using CloseTheDeal.Records;
 using CloseTheDeal.UI;
@@ -602,7 +604,7 @@ namespace CloseTheDeal.Combat
                 _magazineText.text = string.Empty;
             }
             if (Office)
-                _ammoText.color = _empty ? _tokens.Amber : _tokens.Electric;
+                _ammoText.color = _empty || LowAmmo ? _tokens.Amber : _tokens.Navy;
             else
                 _ammoText.color = _statePlate != null ? _tokens.Navy : _empty ? _tokens.Amber : LowAmmo ? _tokens.Electric : _tokens.Navy;
             ShowState();
@@ -695,7 +697,7 @@ namespace CloseTheDeal.Combat
                 FlashLoss(share, _shownShare);
             _shownShare = share;
             _healthFill.localScale = new Vector3(share, 1f, 1f);
-            _healthFillImage.color = share <= _lowHealth ? _tokens.Amber : _tokens.Cobalt;
+            _healthFillImage.color = share <= _lowHealth ? _tokens.Amber : Office ? new Color(0.24f, 0.72f, 0.96f, 0.92f) : _tokens.Cobalt;
             if (_healthText != null)
                 _healthText.SetText("{0}", Mathf.CeilToInt(current));
             if (current < max)
@@ -718,11 +720,12 @@ namespace CloseTheDeal.Combat
 
         void ShowHealthFade(float dt)
         {
-            // Never while knocked out: the card says it all then. The office badge shows always, except while down.
+            // Never while knocked out or waiting in neutral Reception.
+            bool inReception = LobbyRoom.Instance != null && LobbyRoster.Instance != null && !LobbyRoster.Instance.RunInProgress;
             bool hurt = _health.Current < _health.Max;
-            bool show = Office
+            bool show = !inReception && (Office
                 ? !_health.IsDead && !_health.IsKnockedOut
-                : !_health.IsDead && (hurt || Time.unscaledTime - _lastHurtTime < _healthLinger);
+                : !_health.IsDead && (hurt || Time.unscaledTime - _lastHurtTime < _healthLinger));
             float target = show ? 1f : 0f;
             if (!Mathf.Approximately(_healthFade.To, target))
                 _healthFade.Start(_healthGroup.alpha, target, show ? _tokens.PanelIn : _tokens.PanelOut, show ? _tokens.EaseOut : _tokens.EaseIn);

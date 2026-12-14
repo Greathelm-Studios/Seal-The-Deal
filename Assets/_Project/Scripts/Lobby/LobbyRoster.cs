@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using CloseTheDeal.Net;
 using FishNet.Connection;
+using FishNet.Managing.Timing;
 using FishNet.Object;
 using FishNet.Object.Synchronizing;
 using FishNet.Transporting;
@@ -139,13 +140,18 @@ namespace CloseTheDeal.Lobby
         /// <summary>Every machine: the run is starting.</summary>
         public event Action OnRunStarting;
 
+        /// <summary>Every machine: synced host launch countdown started (true) or cleared (false).</summary>
+        public event Action<bool> OnLaunchStateChanged;
+
         [Tooltip("The firms, the fairness rule and the start rule.")]
         [SerializeField] LobbyRules _rules;
 
         const int MaxNameLength = 24;
+        const float LaunchCountdownSeconds = 3f;
 
         readonly SyncList<LobbyMember> _members = new();
         readonly SyncVar<bool> _runInProgress = new();
+        readonly SyncVar<uint> _launchTick = new();
 
         bool _listening;
         float _listenAfter;
@@ -156,10 +162,27 @@ namespace CloseTheDeal.Lobby
         public int Count => _members.Count;
         public LobbyMember this[int i] => _members[i];
         public bool RunInProgress => _runInProgress.Value;
+        public bool Launching => _launchTick.Value != 0 && !_runInProgress.Value;
+
+        public float LaunchSecondsLeft
+        {
+            get
+            {
+                if (!Launching || TimeManager == null)
+                    return 0f;
+                return _launchTick.Value > TimeManager.Tick
+                    ? (float)((_launchTick.Value - TimeManager.Tick) * TimeManager.TickDelta)
+                    : 0f;
+            }
+        }
+
+        public int LaunchCountdownInt => Launching ? Mathf.Max(1, Mathf.CeilToInt(LaunchSecondsLeft)) : 0;
 
         void Awake()
         {
             _members.OnChange += OnMembersChange;
+            _runInProgress.OnChange += OnRunInProgressChange;
+            _launchTick.OnChange += OnLaunchTickChange;
         }
 
         public override void OnStartNetwork()
@@ -178,6 +201,19 @@ namespace CloseTheDeal.Lobby
         void OnDestroy()
         {
             _members.OnChange -= OnMembersChange;
+            _runInProgress.OnChange -= OnRunInProgressChange;
+            _launchTick.OnChange -= OnLaunchTickChange;
+        }
+
+        void Update()
+        {
+            if (IsServerInitialized && _launchTick.Value != 0 && !_runInProgress.Value)
+            {
+                if (_members.Count == 0)
+                    _launchTick.Value = 0;
+                else if (TimeManager != null && TimeManager.Tick >= _launchTick.Value)
+                    ServerExecuteStart(false);
+            }
         }
 
         public override void OnStartServer()
@@ -197,6 +233,7 @@ namespace CloseTheDeal.Lobby
         public override void OnStopServer()
         {
             base.OnStopServer();
+            _launchTick.Value = 0;
             if (NetworkManager != null)
                 NetworkManager.SceneManager.OnClientLoadedStartScenes -= OnClientLoaded;
             if (ServerManager != null)
@@ -342,6 +379,8 @@ namespace CloseTheDeal.Lobby
         public void RequestReady(bool ready) => CmdSetReady(ready);
         public void RequestFitting(bool fitting) => CmdSetFitting(fitting);
         public void RequestStart(bool confirmed = false) => CmdStart(confirmed);
+        public void RequestLaunch() => CmdLaunch();
+        public void RequestCancelLaunch() => CmdCancelLaunch();
 
         /// <summary>The host only: remove this player from the lobby. The host checks it again; anyone else asking changes nothing.</summary>
         public void RequestKick(int clientId) => CmdKick(clientId);
@@ -486,13 +525,47 @@ namespace CloseTheDeal.Lobby
                 return;
             }
 
+            ServerExecuteStart(state == StartState.NeedsConfirm);
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        void CmdLaunch(NetworkConnection conn = null)
+        {
+            if (!conn.IsHost || _runInProgress.Value || _members.Count == 0 || _launchTick.Value != 0 || TimeManager == null)
+                return;
+
+            int index = IndexOf(conn.ClientId);
+            if (index >= 0 && _members[index].State == MemberState.Browsing)
+            {
+                LobbyMember host = _members[index];
+                host.State = MemberState.Ready;
+                _members[index] = host;
+            }
+
+            _launchTick.Value = TimeManager.Tick + Math.Max(1u, TimeManager.TimeToTicks(LaunchCountdownSeconds, TickRounding.RoundUp));
+            Debug.Log($"[Lobby] Launch countdown started ({LaunchCountdownSeconds:0} s, {_members.Count} player(s)).");
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        void CmdCancelLaunch(NetworkConnection conn = null)
+        {
+            if (!conn.IsHost || _launchTick.Value == 0)
+                return;
+
+            _launchTick.Value = 0;
+            Debug.Log("[Lobby] Launch countdown cancelled by host.");
+        }
+
+        void ServerExecuteStart(bool shortHandedConfirmed)
+        {
+            _launchTick.Value = 0;
             _runInProgress.Value = true;
             // A fresh list per run: listeners may keep it, and a run starts once in minutes.
             var entrants = new List<RunEntrant>(_members.Count);
             for (int i = 0; i < _members.Count; i++)
                 entrants.Add(new RunEntrant(_members[i].ClientId, _members[i].Firm, _members[i].Name));
 
-            Debug.Log($"[Lobby] Run start requested with {entrants.Count} players{(state == StartState.NeedsConfirm ? " (short-handed, confirmed)" : string.Empty)}.");
+            Debug.Log($"[Lobby] Run start requested with {entrants.Count} players{(shortHandedConfirmed ? " (short-handed, confirmed)" : string.Empty)}.");
             RpcRunStarting();
             RunStartRequested?.Invoke(entrants);
         }
@@ -503,6 +576,7 @@ namespace CloseTheDeal.Lobby
             if (!IsServerStarted)
                 return;
 
+            _launchTick.Value = 0;
             _runInProgress.Value = true;
         }
 
@@ -512,6 +586,7 @@ namespace CloseTheDeal.Lobby
             if (!IsServerInitialized)
                 return;
 
+            _launchTick.Value = 0;
             _runInProgress.Value = false;
             for (int i = 0; i < _members.Count; i++)
             {
@@ -615,6 +690,23 @@ namespace CloseTheDeal.Lobby
                 SendNameOnce();
             if (_listening)
                 ReportMoment(op, previous, next);
+            OnChanged?.Invoke();
+        }
+
+        void OnRunInProgressChange(bool prev, bool next, bool asServer)
+        {
+            if (asServer)
+                return;
+
+            OnChanged?.Invoke();
+        }
+
+        void OnLaunchTickChange(uint prev, uint next, bool asServer)
+        {
+            if (asServer)
+                return;
+
+            OnLaunchStateChanged?.Invoke(next != 0);
             OnChanged?.Invoke();
         }
 
