@@ -21,10 +21,9 @@ using UnityEngine.UI;
 
 namespace CloseTheDeal.Editor.Lanes
 {
-    /// <summary>Additive setup for customisation catalog, OutfitCharacter, Player.prefab outfit, and Lane_Lobby.unity.</summary>
+    /// <summary>Additive setup for customisation catalog, OutfitCharacter, Player.prefab outfit, and reception.</summary>
     public static class LobbyLaneSetup
     {
-        const string ScenePath = "Assets/_Project/Scenes/Lanes/Lane_Lobby.unity";
         const string ProfileFolder = "Assets/_Project/Profiles/Customisation";
         const string OptionFolder = ProfileFolder + "/Options";
         const string PrefabFolder = "Assets/_Project/Prefabs/Lobby";
@@ -48,44 +47,12 @@ namespace CloseTheDeal.Editor.Lanes
         static readonly Color Paper = Hex(0xF3F4F4), Silver = Hex(0xC9CED3), Navy = Hex(0x111B38), Cobalt = Hex(0x244FB9);
         static readonly Color Cyan = Hex(0x20D4E6), NearBlack = Hex(0x101116), Ink2 = Hex(0x4A5468), Ink3 = Hex(0x5B6576);
 
-        [MenuItem("Seal the Deal/Lanes/Set Up Lobby")]
-        public static void SetUpFromMenu()
-        {
-            if (File.Exists(ScenePath) && !EditorUtility.DisplayDialog("Set Up Lobby",
-                    "This rebuilds Lane_Lobby.unity from scratch (hand edits in that scene are lost). Profiles, prefabs a person edited and Player.prefab edits are left alone.", "Rebuild", "Cancel"))
-                return;
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
-                return;
-            Run();
-        }
-
-        /// <summary>Batch entry: -executeMethod CloseTheDeal.Editor.Lanes.LobbyLaneSetup.SetUpFromCommandLine</summary>
-        public static void SetUpFromCommandLine()
-        {
-            Run();
-            EditorApplication.Exit(0);
-        }
-
-        static void Run()
-        {
-            EnsureFolders();
-            OutfitCatalog catalog = EnsureCatalog();
-            LobbyRules rules = EnsureRules();
-            SecretaryLines lines = EnsureAsset<SecretaryLines>(LinesPath, FillLines);
-            GameObject character = EnsureCharacterPrefab(catalog);
-            PatchPlayerPrefab(character);
-            BuildScene(catalog, rules, lines, character);
-            AssetDatabase.SaveAssets();
-            Debug.Log("[Lobby] Set Up Lobby finished: " + ScenePath);
-        }
-
         internal static void EnsureFolders()
         {
             EnsureFolder("Assets/_Project/Profiles", "Customisation");
             EnsureFolder(ProfileFolder, "Options");
             EnsureFolder("Assets/_Project/Prefabs", "Lobby");
             EnsureFolder(PrefabFolder, "Materials");
-            EnsureFolder("Assets/_Project/Scenes", "Lanes");
         }
 
         static void EnsureFolder(string parent, string name)
@@ -388,57 +355,6 @@ namespace CloseTheDeal.Editor.Lanes
                 GeneratedAssetGuard.MarkGenerated(AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath));
         }
 
-        const string MigrationTitle = "Seal the Deal: one figure per player";
-
-        [MenuItem("Seal the Deal/Lanes/Migrations/Player: Outfit on the Real Model (once)")]
-        static void MigrateOutfitToModelMenu()
-        {
-            if (!EditorUtility.DisplayDialog(MigrationTitle,
-                    "Player.prefab: delete the greybox figure at Graphics/Lean/Outfit, give Graphics/Lean/Body an OutfitView if it has none, and point PlayerOutfit's View at it. Nothing else changes.",
-                    "Migrate", "Cancel"))
-                return;
-            MigrateOutfitToModel();
-        }
-
-        internal static void MigrateOutfitToModel()
-        {
-            GameObject root = PrefabUtility.LoadPrefabContents(PlayerPrefabPath);
-            try
-            {
-                Transform lean = root.transform.Find("Graphics/Lean");
-                Transform body = lean != null ? lean.Find("Body") : null;
-                var player = root.GetComponent<PlayerOutfit>();
-                if (body == null || player == null)
-                {
-                    Debug.LogError("[Lobby] Migration: Player.prefab has no Graphics/Lean/Body or no PlayerOutfit; nothing changed.");
-                    return;
-                }
-
-                Transform greybox = lean.Find("Outfit");
-                var so = new SerializedObject(player);
-                SerializedProperty viewProperty = so.FindProperty("_view");
-                var current = viewProperty.objectReferenceValue as OutfitView;
-                if (greybox == null && current != null && current.transform == body)
-                {
-                    Debug.Log("[Lobby] Migration: Player.prefab already wears the outfit on Body; nothing to do.");
-                    return;
-                }
-
-                if (greybox != null)
-                    Object.DestroyImmediate(greybox.gameObject);
-                OutfitView view = AttachToModel(lean, body);
-                viewProperty.objectReferenceValue = view;
-                so.ApplyModifiedPropertiesWithoutUndo();
-
-                PrefabUtility.SaveAsPrefabAsset(root, PlayerPrefabPath);
-                Debug.Log("[Lobby] Migration: Player.prefab now wears the outfit on Graphics/Lean/Body; the greybox figure is gone.");
-            }
-            finally
-            {
-                PrefabUtility.UnloadPrefabContents(root);
-            }
-        }
-
         static bool FindModelBody(Transform lean, out Transform model)
         {
             model = null;
@@ -517,40 +433,6 @@ namespace CloseTheDeal.Editor.Lanes
 
         static Material _paper, _navy, _cobalt, _silver, _glass, _cyan, _plaza;
 
-        static void BuildScene(OutfitCatalog catalog, LobbyRules rules, SecretaryLines lines, GameObject character)
-        {
-            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            // NewScene unloads unused assets, which turns the references held so far into dead ones
-            // (they would serialise as "none"), so take fresh ones from the asset database.
-            catalog = AssetDatabase.LoadAssetAtPath<OutfitCatalog>(CatalogPath);
-            rules = AssetDatabase.LoadAssetAtPath<LobbyRules>(RulesPath);
-            lines = AssetDatabase.LoadAssetAtPath<SecretaryLines>(LinesPath);
-            character = AssetDatabase.LoadAssetAtPath<GameObject>(CharacterPrefabPath);
-            LoadMaterials();
-
-            var root = new GameObject("Reception").transform;
-            Shell(root);
-            Lighting(root);
-            Outside(root);
-            BackWall(root);
-            Dressing(root);
-            ReceptionDesk desk = Desk(root, lines, rules, character);
-            Stand(root, rules, 0, new Vector3(6.5f, 0f, -8.5f));
-            Stand(root, rules, 1, new Vector3(17.5f, 0f, -8.5f));
-            TailorCorner(root, character);
-            AddCamera();
-
-            GreyboxSceneSetup.EnsurePlayRig(new Vector3(10.5f, 0.1f, -3f), new Vector3(13.5f, 0.1f, -3f));
-            CreateSpawns(null);
-            Systems(rules, lines);
-            BuildUi(rules);
-
-            EditorSceneManager.SaveScene(scene, ScenePath);
-            AssignSceneIds(scene);
-            OfficeLook.Apply(askFirst: false);
-            EditorSceneManager.SaveScene(scene);
-        }
-
         /// <summary>Adds the reception room, secretary, sign-in stands, tailor corner, LobbyRoster and Direction C LobbyUI into the open scene at <paramref name="origin"/>.</summary>
         internal static void AddReceptionToOpenScene(Vector3 origin, out Transform[] lobbySpawns)
         {
@@ -577,22 +459,6 @@ namespace CloseTheDeal.Editor.Lanes
             lobbySpawns = CreateSpawns(root);
             Systems(rules, lines);
             BuildUi(rules);
-        }
-
-        static void AssignSceneIds(Scene scene)
-        {
-            System.Reflection.MethodInfo create = typeof(NetworkObject).GetMethod("CreateSceneId",
-                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic, null,
-                new[] { typeof(Scene), typeof(bool), typeof(int).MakeByRefType() }, null);
-            if (create == null)
-            {
-                Debug.LogError("[Lobby] This FishNet version has no NetworkObject.CreateSceneId. Run Fish-Networking > Utility > Reserialize NetworkObjects on Lane_Lobby by hand.");
-                return;
-            }
-
-            object[] arguments = { scene, false, 0 };
-            create.Invoke(null, arguments);
-            Debug.Log($"[Lobby] FishNet scene ids assigned to {arguments[2]} object(s).");
         }
 
         internal static void LoadMaterials()

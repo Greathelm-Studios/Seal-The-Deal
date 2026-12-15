@@ -13,7 +13,7 @@ namespace CloseTheDeal.Editor.UI
     /// <summary>Additive scene setup and replacement tool for the UI kit (docs/systems/UI_KIT.md).</summary>
     public static class UiKitSetup
     {
-        internal const string IntegrationScene = "Assets/_Project/Scenes/Lanes/Lane_Integration.unity";
+        internal const string IntegrationScene = "Assets/_Project/Scenes/FloorRace.unity";
         const string CanvasName = "KitUI";
         const string CrosshairName = "KitCrosshair";
 
@@ -37,7 +37,7 @@ namespace CloseTheDeal.Editor.UI
                 EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
         }
 
-        /// <summary>Shell variant: rebuilds the kit's untouched assets, then Replace UI in Lane_Integration.unity, no question asked.</summary>
+        /// <summary>Shell variant: rebuilds the kit's untouched assets, then Replace UI in FloorRace.unity, no question asked.</summary>
         public static void ReplaceFromCommandLine()
         {
             EditorSceneManager.OpenScene(IntegrationScene, OpenSceneMode.Single);
@@ -70,7 +70,7 @@ namespace CloseTheDeal.Editor.UI
             return AddToOpenScene();
         }
 
-        /// <summary>Shell entry: builds the assets and adds the kit to Lane_Integration.unity, then saves it.</summary>
+        /// <summary>Shell entry: builds the assets and adds the kit to FloorRace.unity, then saves it.</summary>
         public static void SetUpFromCommandLine()
         {
             BuildAssets();
@@ -143,7 +143,7 @@ namespace CloseTheDeal.Editor.UI
             ReportTitleSky();
             bool added = EnsureEventSystem();
             added |= EnsureCrosshair(menu);
-            // The movement lane's feed (speed, spread, hits) on the kit crosshair; Lane_Integration lacked it (review #563).
+            // The movement lane's feed (speed, spread, hits) on the kit crosshair (review #563).
             added |= CloseTheDeal.Editor.Lanes.MovementLaneSetup.EnsureCrosshairFeed();
             added |= EnsureMenuFade(menu);
             added |= HideMenuHints(menu);

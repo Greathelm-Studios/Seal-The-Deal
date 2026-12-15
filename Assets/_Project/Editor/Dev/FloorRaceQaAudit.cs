@@ -23,7 +23,7 @@ namespace CloseTheDeal.Editor.Dev
     public static class FloorRaceQaAudit
     {
         const string ScenePath = "Assets/_Project/Scenes/FloorRace.unity";
-        const string DefaultOut = "/Users/adamf/.gemini/antigravity/brain/e0b124b5-2661-48b1-ab81-bcce72cc593a/scratch/qa_audit/editor_audit_report.txt";
+        static readonly string DefaultOut = Path.Combine("Temp", "FloorRaceQaAudit", "editor_audit_report.txt");
 
         struct FaceObb
         {
