@@ -177,68 +177,6 @@ namespace CloseTheDeal.Editor.Greybox
             return text;
         }
 
-        static TMP_Text Row(TMP_Text text, float height)
-        {
-            Size(text.gameObject, height);
-            return text;
-        }
-
-        static void Rule(Transform parent)
-        {
-            var go = new GameObject("Divider", typeof(RectTransform));
-            go.transform.SetParent(parent, false);
-            var image = go.AddComponent<UnityEngine.UI.Image>();
-            image.color = Divider;
-            image.raycastTarget = false;
-            Size(go, 1f);
-        }
-
-        static GameObject Section(Transform parent, string name, float spacing)
-        {
-            var go = new GameObject(name, typeof(RectTransform));
-            go.transform.SetParent(parent, false);
-            Column(go, spacing, new RectOffset(0, 0, 0, 0));
-            return go;
-        }
-
-        static GameObject RowGroup(Transform parent, string name)
-        {
-            var go = new GameObject(name, typeof(RectTransform));
-            go.transform.SetParent(parent, false);
-            var row = go.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
-            row.spacing = 12f;
-            row.childControlWidth = true;
-            row.childControlHeight = true;
-            row.childForceExpandWidth = false;
-            row.childForceExpandHeight = false;
-            Size(go, ControlHeight);
-            return go;
-        }
-
-        static void Column(GameObject go, float spacing, RectOffset padding)
-        {
-            var column = go.AddComponent<UnityEngine.UI.VerticalLayoutGroup>();
-            column.spacing = spacing;
-            column.padding = padding;
-            column.childAlignment = TextAnchor.UpperLeft;
-            column.childControlWidth = true;
-            column.childControlHeight = true;
-            column.childForceExpandWidth = true;
-            column.childForceExpandHeight = false;
-        }
-
-        static void Size(GameObject go, float height, float preferredWidth = -1f, float flexibleWidth = -1f)
-        {
-            var element = go.GetComponent<UnityEngine.UI.LayoutElement>();
-            if (element == null)
-                element = go.AddComponent<UnityEngine.UI.LayoutElement>();
-            element.minHeight = height;
-            element.preferredHeight = height;
-            element.preferredWidth = preferredWidth;
-            element.minWidth = preferredWidth;
-            element.flexibleWidth = flexibleWidth;
-        }
-
         static GameObject Stretch(Transform parent, string name)
         {
             var go = new GameObject(name, typeof(RectTransform));

@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
+using CloseTheDeal.Editor.Greybox;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -500,5 +501,6 @@ namespace CloseTheDeal.Editor.Art
         }
 
         static float P(string s) => float.Parse(s, CultureInfo.InvariantCulture);
+        static string F(Vector3 v) => v.ToString("F3");
     }
 }

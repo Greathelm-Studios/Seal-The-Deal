@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using CloseTheDeal.Editor.Greybox;
+using CloseTheDeal.Player.Hud;
 using CloseTheDeal.UI;
 using UnityEditor;
 using UnityEditor.SceneManagement;
