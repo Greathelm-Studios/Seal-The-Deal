@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
 using FishNet;
+using FishNet.Authenticating;
 using FishNet.Connection;
 using FishNet.Managing;
 using FishNet.Transporting;
@@ -101,6 +102,9 @@ namespace CloseTheDeal.Net
 
         /// <summary>False until Start has decided the mode, or if the network setup is broken.</summary>
         public bool Ready { get; private set; }
+
+        /// <summary>Game version string shared across lobby metadata and connection authentication.</summary>
+        public static string GameVersion => Application.version;
 
         public bool InLobby => LobbyId.IsValid();
 
@@ -202,6 +206,9 @@ namespace CloseTheDeal.Net
         bool _joiningSteam;
         bool _hostClosedLink;
         bool _removedByHost;
+        LobbyAuthenticator _auth;
+        AuthRejectReason _authRejectReason;
+        string _authRejectVersion = string.Empty;
         Callback<LobbyCreated_t> _lobbyCreated;
         Callback<LobbyEnter_t> _lobbyEntered;
         Callback<GameLobbyJoinRequested_t> _joinRequested;
@@ -230,6 +237,7 @@ namespace CloseTheDeal.Net
             if (!UseTransport(LocalMode))
                 return;
 
+            EnsureAuthenticator();
             Ready = true;
             if (LocalMode)
             {
@@ -295,6 +303,11 @@ namespace CloseTheDeal.Net
                 _net.ServerManager.OnRemoteConnectionState -= OnRemoteConnectionState;
             }
             CloseTheDeal.Lobby.LobbyRoster.LocalRemovedByHost -= OnRemovedByHost;
+            if (_auth != null)
+            {
+                _auth.OnRejected -= OnAuthRejected;
+                _auth = null;
+            }
 
             _lobbyCreated?.Dispose();
             _lobbyEntered?.Dispose();
@@ -454,6 +467,8 @@ namespace CloseTheDeal.Net
         /// <summary>The player has read the problem (Back): it is forgotten, and the title's status says the game is ready.</summary>
         public void ClearProblem()
         {
+            _authRejectReason = AuthRejectReason.None;
+            _authRejectVersion = string.Empty;
             if (Problem == LobbyProblem.None || Problem == LobbyProblem.NetworkBroken)
                 return;
             Problem = LobbyProblem.None;
@@ -491,6 +506,8 @@ namespace CloseTheDeal.Net
             _connectDeadline = -1f;
             _joined = false;
             _connected = false;
+            _authRejectReason = AuthRejectReason.None;
+            _authRejectVersion = string.Empty;
             if (_joiningSteam && _lastLobby.IsValid() && !InLobby)
                 _abandonedLobby = _lastLobby; // Steam may still answer the join: that answer is ignored (and left)
             _joiningSteam = false;
@@ -545,6 +562,7 @@ namespace CloseTheDeal.Net
 
         void StartHosting()
         {
+            EnsureAuthenticator();
             _removedByHost = false;
             _multipass.StartConnection(true, _transportIndex);
             // FishySteamworks excludes the host client from its cap; Tugboat includes it.
@@ -556,15 +574,61 @@ namespace CloseTheDeal.Net
 
         void StartClient(string address)
         {
+            EnsureAuthenticator();
             _joined = true;
             _connected = false;
             _hostClosedLink = false;
             _removedByHost = false;
+            _authRejectReason = AuthRejectReason.None;
+            _authRejectVersion = string.Empty;
             _connectDeadline = Time.unscaledTime + ConnectTimeoutSeconds;
             _multipass.SetClientAddress(address, _transportIndex);
             _net.ClientManager.StartConnection();
             SyncBackgroundHost(Application.isFocused);
             OnChanged?.Invoke();
+        }
+
+        void EnsureAuthenticator()
+        {
+            if (_net == null)
+                return;
+
+            Authenticator existing = _net.ServerManager.GetAuthenticator();
+            if (existing != null)
+            {
+                if (existing is LobbyAuthenticator lobbyAuth)
+                    BindAuthenticator(lobbyAuth);
+                return;
+            }
+
+            LobbyAuthenticator auth = _net.GetComponent<LobbyAuthenticator>();
+            if (auth == null)
+                auth = _net.gameObject.AddComponent<LobbyAuthenticator>();
+
+            BindAuthenticator(auth);
+            _net.ServerManager.SetAuthenticator(auth);
+        }
+
+        void BindAuthenticator(LobbyAuthenticator auth)
+        {
+            if (_auth == auth)
+            {
+                auth.Bind(this);
+                return;
+            }
+
+            if (_auth != null)
+                _auth.OnRejected -= OnAuthRejected;
+
+            _auth = auth;
+            _auth.Bind(this);
+            _auth.OnRejected += OnAuthRejected;
+        }
+
+        void OnAuthRejected(AuthRejectReason reason, string hostVersion)
+        {
+            _authRejectReason = reason;
+            _authRejectVersion = hostVersion ?? string.Empty;
         }
 
         void OnLobbyCreated(LobbyCreated_t cb)
@@ -602,7 +666,7 @@ namespace CloseTheDeal.Net
             RoomCode = GenerateRoomCode();
             SteamMatchmaking.SetLobbyData(LobbyId, HostKey, SteamService.LocalId.ToString());
             SteamMatchmaking.SetLobbyData(LobbyId, HostNameKey, SteamService.LocalName);
-            SteamMatchmaking.SetLobbyData(LobbyId, VersionKey, Application.version);
+            SteamMatchmaking.SetLobbyData(LobbyId, VersionKey, GameVersion);
             SteamMatchmaking.SetLobbyData(LobbyId, CodeKey, RoomCode);
 
             StartHosting();
@@ -676,7 +740,7 @@ namespace CloseTheDeal.Net
             }
 
             string theirs = SteamMatchmaking.GetLobbyData(LobbyId, VersionKey);
-            if (theirs != Application.version)
+            if (theirs != GameVersion)
             {
                 string host = HostName();
                 SteamMatchmaking.LeaveLobby(LobbyId);
@@ -813,7 +877,7 @@ namespace CloseTheDeal.Net
         static string VersionMismatchReason(string host, string theirs)
         {
             string theirVersion = string.IsNullOrEmpty(theirs) ? "an older version" : "version " + theirs;
-            return $"Unable to join. {host} is on {theirVersion}, you are on version {Application.version}. Whoever is behind needs to update.";
+            return $"Unable to join. {host} is on {theirVersion}, you are on version {GameVersion}. Whoever is behind needs to update.";
         }
 
         static string UnreachableReason(string host)
@@ -842,6 +906,15 @@ namespace CloseTheDeal.Net
                             return;
                         }
                         string host = HostName();
+                        if (_authRejectReason != AuthRejectReason.None)
+                        {
+                            AuthRejectReason reason = _authRejectReason;
+                            string hostVersion = _authRejectVersion;
+                            _authRejectReason = AuthRejectReason.None;
+                            _authRejectVersion = string.Empty;
+                            HandleAuthRejection(host, reason, hostVersion);
+                            return;
+                        }
                         Fail(StoppedProblem(), string.Empty, StoppedReason(host));
                         return;
                     }
@@ -849,6 +922,25 @@ namespace CloseTheDeal.Net
             }
 
             OnChanged?.Invoke();
+        }
+
+        void HandleAuthRejection(string host, AuthRejectReason reason, string hostVersion)
+        {
+            switch (reason)
+            {
+                case AuthRejectReason.VersionMismatch:
+                    Fail(LobbyProblem.VersionMismatch, hostVersion, VersionMismatchReason(host, hostVersion));
+                    break;
+                case AuthRejectReason.NotInLobby:
+                    Fail(LobbyProblem.Refused, "Not in lobby", $"Unable to join {host}'s game. You are not in their Steam lobby.");
+                    break;
+                case AuthRejectReason.TimedOut:
+                    Fail(LobbyProblem.Unreachable, string.Empty, UnreachableReason(host));
+                    break;
+                default:
+                    Fail(LobbyProblem.Refused, reason.ToString(), $"Unable to join {host}'s game.");
+                    break;
+            }
         }
 
         void OnRemoteConnectionState(NetworkConnection connection, RemoteConnectionStateArgs args)

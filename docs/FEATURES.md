@@ -45,9 +45,9 @@ Master index of every gameplay, networking, UI, art, and tooling feature in **Se
 
 | Feature | Scope | Status | Verification | Doc | Code | Open Gaps / Decisions |
 |---|---|---|---|---|---|---|
-| FishNet + FishySteamworks P2P lobby and transport | v1 | Current | Compiled; local test | [NETCODE.md](systems/NETCODE.md) | `Scripts/Net/`, `Plugins/FishySteamworks/` | `NET-2` open: host accepts any Steam P2P connection without lobby/version auth |
+| FishNet + FishySteamworks P2P lobby and transport | v1 | Current | Compiled; local test (pre-auth) | [NETCODE.md](systems/NETCODE.md) | `Scripts/Net/`, `Plugins/FishySteamworks/` | `NET-2` host-side lobby/version auth wired (`LobbyAuthenticator`), needs two-PC Steam rejection test |
 | Switchboard budgeted prop streaming | v1 | Target | Compiled only | [SWITCHBOARD.md](systems/SWITCHBOARD.md) | `Scripts/Net/Switchboard/` | Never tested from a remote client over Steam |
-| Proximity voice chat (Opus + RNNoise + lock-free speaker) | v1 (added) | Target | Compiled; early v1 heard solo | [VOICE.md](systems/VOICE.md) | `Scripts/Voice/` | Opus/RNNoise build unheard; needs 2+ player Steam test, credits/licences, team/dead talk calls |
+| Proximity voice chat (Opus + RNNoise + lock-free speaker) | v1 (added) | Target | Compiled; early v1 heard solo | [VOICE.md](systems/VOICE.md) | `Scripts/Voice/` | Dead-player mute wired; Opus/RNNoise build unheard; needs 2+ player Steam test and credits/licences |
 | Performance budgets and 8-player scaling guards | v1 | Current | Static audit + compile only | [PERFORMANCE.md](systems/PERFORMANCE.md) | Cross-cutting | No 4v4 or min-spec profiler measurements yet |
 
 ## Lobby, Customisation and Meta

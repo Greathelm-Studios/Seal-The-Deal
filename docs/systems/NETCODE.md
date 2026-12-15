@@ -1,6 +1,6 @@
 # Netcode
 
-**Status:** Current (tested in Editor/local mode; two-PC Steam session not yet observed) · **Last updated:** 2026-11-21
+**Status:** Current (tested in Editor/local mode; two-PC Steam session not yet observed) · **Last updated:** 2026-12-15
 
 ## What the player sees
 
@@ -20,6 +20,7 @@ Stack: **FishNet 4.7.3** (the pinned tag; its own version strings still say 4.7.
 | Thing | Owner | Synced | Rate |
 |---|---|---|---|
 | Steam lobby | Steam; the host is its owner | Lobby data: `host` = host's SteamID64, `ver` = game version | On change |
+| Connection auth | **Host** (`LobbyAuthenticator`) | `AuthRequestBroadcast` (game version, host token) up; `AuthResultBroadcast` (outcome, reason, host version) down | Once on connect (5 s timeout) |
 | Rich presence | Each player, about themselves | `connect` (what Join Game does), `steam_player_group`, `steam_player_group_size`, `status` | On lobby events |
 | Server | Host's PC | None (host authority) | 60 ticks/s; FishNet also steps physics per tick |
 | Player body | **Host.** Spawned by the host, owned by the connecting client, which predicts its own moves | Inputs up (~30 B), host state down (~80 B) | Every tick |
@@ -36,7 +37,20 @@ Where Seal the Deal has specific bandwidth or authority requirements, we write o
 
 - **Props:** [Switchboard](SWITCHBOARD.md), a budgeted unreliable pose stream per client that favours visible floors.
 - **Voice:** [Voice](VOICE.md), custom proximity VOIP over FishNet broadcasts using Opus and RNNoise.
+- **Connection auth:** `LobbyAuthenticator` gates every incoming FishNet connection before scene sync or player spawning.
 - **Target, not built:** choosing the best-connected lobby member as host before a run starts.
+
+### Connection authentication
+
+`SteamLobby` wires `LobbyAuthenticator` onto `NetworkManager` at runtime whenever no `Authenticator` is already attached, so every playable scene gets host-side auth without scene edits.
+
+1. **Client request (once on connect):** As soon as `ClientManager` enters `Started`, the client sends `AuthRequestBroadcast` carrying `SteamLobby.GameVersion` (`Application.version`, matching the lobby's `ver` metadata) and, if running in the host process (`NetworkManager.IsServerStarted`), a per-server random in-memory host token so the host's local client is always accepted.
+2. **Host validation:**
+   - **Host local client:** Accepted immediately via `IsLocalClient` or a matching in-memory host token.
+   - **Steam mode:** When hosting with an active Steam lobby (`!LocalMode`), the host reads the peer's SteamID64 from `conn.GetAddress()` (`Multipass` forwarding `FishySteamworks.ServerSocket.GetConnectionAddress`) and verifies membership with `SteamMatchmaking.GetNumLobbyMembers` and `GetLobbyMemberByIndex`. Non-members are rejected immediately on `OnRemoteConnection` and re-checked on auth arrival.
+   - **Local test mode:** Under `Tugboat` (`-local` or without Steam), the Steam lobby membership check is skipped and only the game version is verified.
+   - **Timeout:** Connections that fail to send `AuthRequestBroadcast` within `_authTimeoutSeconds` (default 5 s, clamped to at least 1 s) are rejected.
+3. **Rejection:** Before invoking FishNet's `OnAuthenticationResult(conn, false)` (which disconnects the unauthenticated client via `Disconnect(false)` so outbound packets flush first and no objects spawn), the host sends `AuthResultBroadcast` (`requireAuthenticated: false`) with `AuthRejectReason` (`VersionMismatch`, `NotInLobby`, or `TimedOut`) and the host version string. `SteamLobby` translates the rejection into `LobbyProblem` (`VersionMismatch`, `Refused`, or `Unreachable`) and a plain status line.
 
 ## Transports and lifecycle
 
@@ -68,7 +82,8 @@ Upstream FishySteamworks 4.1.1 is unmaintained, so we maintain a fork in [Assets
 All under [Assets/_Project/Scripts/](../../Assets/_Project/Scripts/):
 
 - `Net/SteamService.cs`: Starts Steam on launch, pumps callbacks every frame, warms up relay network access, and shuts down on quit. Missing Steam is a warning, not an error: the lobby falls back to local test mode.
-- `Net/SteamLobby.cs`: Host, join local, invite, leave. Creates or joins the Steam lobby, starts FishNet's server and/or client on the chosen transport, publishes rich presence, handles `+connect_lobby` launch arguments, checks game version on entry, enforces the 15 s connect timeout, and maps Steam failures to plain messages.
+- `Net/SteamLobby.cs`: Host, join local, invite, leave. Creates or joins the Steam lobby, starts FishNet's server and/or client on the chosen transport, wires `LobbyAuthenticator`, publishes rich presence, handles `+connect_lobby` launch arguments, checks game version on entry, enforces the 15 s connect timeout, and maps Steam and auth failures to plain messages.
+- `Net/LobbyAuthenticator.cs`: Host-authoritative FishNet `Authenticator` validating game version, local host token, Steam lobby membership (when hosting over Steam), and auth handshake timeout once on connect before FishNet spawns the client.
 - `UI/GameMenu.cs`: The menu and HUD; see [MENU_AND_HUD.md](MENU_AND_HUD.md).
 - `Player/`, `Combat/`: The predicted body and knockback; owned by [PLAYER_MOVEMENT.md](PLAYER_MOVEMENT.md) and [WEAPONS.md](WEAPONS.md).
 
