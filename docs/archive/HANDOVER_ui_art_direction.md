@@ -1,6 +1,8 @@
 # Handover: UI and UX, art direction
 
-**Status:** Target · **Last updated:** 2026-11-15 · **From:** Adam's orchestrator session (Claude), handing over to a fresh session
+**Status:** Archived (2026-12-15) · **Outcome:** Landed and superseded by [UI_KIT.md](../systems/UI_KIT.md), [UI_TITLE.md](../systems/UI_TITLE.md), and [MENU_AND_HUD.md](../systems/MENU_AND_HUD.md).
+
+**Last updated:** 2026-11-15 · **From:** Adam's orchestrator session (Claude), handing over to a fresh session
 
 Read this first, then `AGENTS.md`. Adam is closing the old lane sessions because their context is full. This file is the single place to start from. It points the next session at the art direction and the references Adam chose; it does not repeat the code docs, it links them.
 

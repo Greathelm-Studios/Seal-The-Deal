@@ -88,7 +88,7 @@ Ranges, bitrate, gate thresholds, buffer delays, and the host cap are named cons
 
 ## Checked
 
-2026-11-15, in the Editor, in `Lane_Integration.unity`:
+2026-11-15, in the Editor, in the removed `Lane_Integration.unity`:
 
 - Compiled cleanly with no voice console errors.
 - **Delay:** Measured 10 to 18 ms across six test-tone runs (compared to ~0.8 s on the initial streamed-clip prototype).

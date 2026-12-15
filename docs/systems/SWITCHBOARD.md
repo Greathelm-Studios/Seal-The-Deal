@@ -43,15 +43,14 @@ Clients never send anything to Switchboard. A client's copy of a body is kinemat
 
 ## How it works
 
-### Floor bands
+### Floor bands (`TowerFrame` legacy naming)
 
-The two towers are a grid: tower A (Tower-local Z < 0) or B (Z >= 0), floor 0 to the roof. Every body and every player is in one cell (`FloorCell`).
 For each client the host puts each body in a band (`FloorBands.Between`):
 
-- **Near**: same tower and within `Near Floors Same Tower` (default 1), or the rival tower and within `Near Floors Rival Tower` (default 2, because you see up and down across the street).
+- **Near**: same floor/area within `Near Floors Same Tower` (default 1) or rival band `Near Floors Rival Tower` (default 2).
 - **Far**: everything else.
 
-A body's cell comes from its position in the Tower object's local space (`TowerFrame`): the sign of local Z picks the tower, local Y divided by the floor height picks the floor (clamped to valid floors). Something that falls into the street belongs to the nearer tower's ground floor.
+A body's cell comes from its position relative to `TowerFrame` (originally two towers A/B across a street; the `TowerFrame` type name remains in code). Something that falls out of bounds belongs to the ground floor band.
 
 ### Capture, ForceSync, and sleep fast-path
 

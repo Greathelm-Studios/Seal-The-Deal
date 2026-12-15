@@ -9,7 +9,7 @@ The streaks slide over the pane as the viewer walks past, the way a reflection w
 Nothing is actually reflected: the art bible rules out mirror glass because players have to read each other through two panes.
 
 **Glass breaks.** A bullet passes straight through a pane and shatters it on the way; a blast shatters every pane in its radius; a chair, a desk, or a thrown player that hits a pane fast enough goes through it and keeps most of its speed.
-A broken pane stays broken for the rest of the match and blocks nothing: people, bullets, and furniture all pass. A rematch (new towers) starts with every pane whole, on every machine.
+A broken pane stays broken for the rest of the match and blocks nothing: people, bullets, and furniture all pass. A rematch starts with every pane whole, on every machine.
 The building shell (slabs, sills, pillars, walls) never breaks.
 
 ## Breaking: who owns what (AGENTS.md §3)
@@ -17,7 +17,7 @@ The building shell (slabs, sills, pillars, walls) never breaks.
 | Thing | Owner | Synced | Rate |
 |---|---|---|---|
 | Which panes are broken | **Host.** Only the host decides a pane breaks | A set of pane numbers on the scene's `GlassRegistry` (`SyncHashSet<uint>`): ~5 B per break; full set to late joiners | Only when a pane breaks |
-| The panes themselves | Every machine, locally (scene objects, or built with towers from the seed) | Nothing | Local only |
+| The panes themselves | Every machine, locally (scene objects, or built from the floor seed) | Nothing | Local only |
 | Shards | Every machine makes its own | Nothing, never networked | Local only |
 
 **Deterministic pane IDs (`GlassRegistry`):** Scene panes (outside `NetworkObject` roots) are numbered sequentially in scene order. Tower panes are indexed after each machine builds from the seed using a 32-bit packed ID: bit 31 = `AgainstNormalBit` (shard flight direction), bit 30 = `TowerBit`, bits 24 to 29 = building index, bits 12 to 23 = floor index (max 64 floors), bits 0 to 11 = pane index on that floor (max 4096 panes/floor).
@@ -36,7 +36,7 @@ The building shell (slabs, sills, pillars, walls) never breaks.
   2. **The kit piece's collider.** Kit pieces keep colliders on separate `*_Collider` objects beside the drawn meshes, so `TakePieceColliders` looks up to three levels above the glass for a collider with no renderer that overlaps the glass's sheet. One that covers 90 % of the pane is taken alone (a partition's or curtain wall's whole-wall box, a guard's glass box, a stair guard's hull). Failing that, every collider lying at least half inside the pane is taken (the two panels either side of a glass door; the doorway stays open and the head rail stays solid). Anything else drawn in the same sheet (a frost band, the lift shaft's ribbon) breaks with the pane.
   3. **A fitted box**, if `SolidifyGlassWithoutCollider` is enabled, from drawn `renderer.bounds` for panes thinner than `MaxPaneThickness` (0.15 m), when the piece has no collider for its glass (the kit window, whose only collider is its sill). The thickness check skips curved meshes whose world-aligned box would fill the space they wrap, and reading `renderer.bounds` avoids mesh-collider issues after tower static merging.
 - A collider taken from another object gets a `GlassImpactRelay`, which passes physics hits on to the pane so a thrown body still breaks it.
-- **A scene needs a `GlassRegistry`** (a "Glass" object with a `NetworkObject`) or none of its glass can break. The shooting and integration lanes and KitOffice have one; the KitOffice builder places it.
+- **A scene needs a `GlassRegistry`** (a "Glass" object with a `NetworkObject`) or none of its glass can break. `FloorRace.unity`, `KitOffice.unity`, and `WeaponTest.unity` have one.
 - Glass under a spawned `NetworkObject` (such as a prop) is not supported because its ID would not be deterministic across machines.
 
 In KitOffice this makes 155 panes: glass, frost and header partitions, glass doors' side panels, curtain walls, windows, guards, stair guards and the lift shaft's glass wall. Fluted and louvre partitions use other materials and stay solid.

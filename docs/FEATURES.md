@@ -1,17 +1,17 @@
 # Seal the Deal Features and System Docs
 
-**Status:** Current · **Last updated:** 2026-11-29
+**Status:** Current · **Last updated:** 2026-12-15
 
 Master index of every gameplay, networking, UI, art, and tooling feature in **Seal the Deal**, linking each feature to its owning system doc, code folder, current verification state, and open gaps. For design scope and roadmap rules, see [GDD.md](GDD.md); for technical decisions, see [DECISIONS.md](DECISIONS.md); for active branch claims and release risks, see [WORKBOARD.md](WORKBOARD.md).
 
-## Core Match and Towers
+## Core Match and Floor Race
 
 | Feature | Scope | Status | Verification | Doc | Code | Open Gaps / Decisions |
 |---|---|---|---|---|---|---|
 | Briefcase and match phases (countdown, running, result, rematch) shared by game modes | Main mode | Current | Compiled; played inside the floor race on the host and seen from a client before the tower code was removed, host only since | [MATCH.md](systems/MATCH.md) | `Scripts/Match/` | Needs a real playtest |
 | Floor race mode (one briefcase, hidden elevator each floor, a lift ride between floors seen on the host on 2026-11-24, 10 generated floors to the manager's office, team-wipe respawn, cash rewards) | Main mode | Current | Compiled; a full match driven by script on the host alone, then again with a development build as client on the same PC: a steal, a floor change, a wipe and respawn and the floor 10 win all seen from the client, both logs clean ([screenshots](proof/floor_race_2026-11-22/)); not played by a person, not over Steam, one player a firm | [FLOOR_RACE.md](systems/FLOOR_RACE.md) | `Scripts/FloorRace/`, `Scripts/Match/MatchRuleset.cs`, `Scenes/FloorRace.unity` | Needs a real playtest with full firms over Steam; cash is local and unspent; open rules listed in the doc; client check not repeated since the tower code was removed |
 | Floor generator (seed and floor number to a KitOffice office plan on two storeys in one of four layout types: ring, named rooms with two exits, lifts, fair starts, authored spawn, loot and prop spots) | Main mode | Current | Compiled; 2,000 floors swept through its checks in the Editor; 16 layouts looked at as drawings; built at runtime in Editor Play Mode (8 to 12 ms a floor, about 3,000 draw calls); KitOffice-style ceilings, room and bounce lights, colour, signs, slogans, the ring band and desk dressing added 2026-11-24 and looked at in captures beside KitOffice; ceilings re-planned per floor the same day (corridor spine, hall lanes, room strips), 2,000 plans swept with no fault and three floors looked at before and after beside KitOffice; four layout types added the same day, 2,000 floors swept with none failing and one floor of each type looked at; two storeys joined by two stairs added the same day, 2,000 floors swept with none failing, one floor built and its stairs measured climbable by raycast (19 ms to generate, 26 to 36 ms to build, 5,300 to 7,000 draw calls); three ten-floor buildings built side by side and tested as built (30 of 30 pass: spots clear and grounded, stairs walkable), all ten floors of one looked at from above; no match played on two storeys; 5,217 spawn spots on 80 floors tested clear of furniture; a client build built the same floors as the host before the dressing, not since; not walked by hand, cost not measured in a build | [FLOOR_GEN.md](systems/FLOOR_GEN.md) | `Scripts/FloorGen/`, `Scripts/FloorRace/`, `Editor/FloorRace/` | Furniture patterns are a code table; walls only on the 4 m grid; no breakable glass; merging pieces needs Read/Write on the kit models |
-| Gun pickups, shared hands and team seats | Main mode | Current | Compiled; gun pickups spawn in the floor race, not picked up in a check | [INTEGRATION.md](systems/INTEGRATION.md) | `Scripts/Integration/`, `Scripts/Tower/TeamSpawner.cs` | The reception lobby flow has no scene; INTEGRATION.md mostly describes the removed scene |
+| Gun pickups, shared hands, reception room, and team seats | Main mode | Current | Compiled; gun pickups and reception wired in `FloorRace.unity`, not picked up in a check | [INTEGRATION.md](systems/INTEGRATION.md) | `Scripts/Integration/`, `Scripts/Tower/TeamSpawner.cs` | Needs a real playtest |
 
 ## Player, Movement and Viewmodel
 
@@ -36,10 +36,10 @@ Master index of every gameplay, networking, UI, art, and tooling feature in **Se
 
 | Feature | Scope | Status | Verification | Doc | Code | Open Gaps / Decisions |
 |---|---|---|---|---|---|---|
-| Pickups, carrying, throwing, and loose furniture | v1 | Current | Compiled; solo/host lane checks | [ITEMS.md](systems/ITEMS.md) | `Scripts/Items/` | `DevCarry` now stands down when `ItemCarrier` is on the player (retire it once nothing needs it); gun pickups in KitOffice/Editor not compiled or played; test Switchboard `ForceSync` from client |
+| Pickups, carrying, throwing, and loose furniture | v1 | Current | Compiled; solo/host lane checks | [ITEMS.md](systems/ITEMS.md) | `Scripts/Items/` | Gun pickups in KitOffice/Editor not compiled or played; test Switchboard `ForceSync` from client |
 | Gadgets (Grenade Case, Fire Extinguisher, Wet Floor Sign, Panel) | v1 | Current | Compiled; solo/host lane checks | [ITEMS.md](systems/ITEMS.md) | `Scripts/Items/` | Needs 2v2/4v4 client verification |
 | Physics prop spawning, 16/floor cap, and far-floor freezing | v1 | Current | Compiled only after freezing pass | [PROPS.md](systems/PROPS.md) | `Scripts/Props/` | Needs live 4v4 prop physics + Switchboard test |
-| Deterministic networked elevator (`KitOffice`) | Roadmap / Kit | Target | Compiled; host script test | [ELEVATOR.md](systems/ELEVATOR.md) | `Scripts/Lift/` | Not wired into match towers or floor gates yet |
+| Deterministic networked elevator (`KitOffice`) | Roadmap / Kit | Target | Compiled; host script test | [ELEVATOR.md](systems/ELEVATOR.md) | `Scripts/Lift/` | Not wired into match floors yet |
 
 ## Networking, Switchboard and Voice
 
