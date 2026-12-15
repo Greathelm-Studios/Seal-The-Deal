@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CloseTheDeal.Core;
+using CloseTheDeal.MatchMode;
 using CloseTheDeal.Player;
 using FishNet.Object;
 using FishNet.Object.Synchronizing;
@@ -281,6 +282,27 @@ namespace CloseTheDeal.Combat
             ApplyHit(amount, point, direction, attackerClientId, Vector3.zero, killShove, 0f);
         }
 
+        /// <summary>True when attacker and victim are distinct players belonging to the same firm.</summary>
+        public static bool IsFriendlyFire(int attackerClientId, GameObject victim)
+        {
+            if (attackerClientId < 0 || victim == null)
+                return false;
+
+            FirmMember target = victim.GetComponent<FirmMember>();
+            if (target == null || target.OwnerId == attackerClientId)
+                return false;
+
+            IReadOnlyList<FirmMember> members = FirmMember.All;
+            for (int i = 0; i < members.Count; i++)
+            {
+                FirmMember attacker = members[i];
+                if (attacker != null && attacker.OwnerId == attackerClientId)
+                    return attacker.Firm == target.Firm;
+            }
+
+            return false;
+        }
+
         /// <summary>
         /// Host only. Damage plus the throw that goes with it: shove if the body survives,
         /// killShove if this is the hit that kills it. Returns false when nothing happened
@@ -288,7 +310,7 @@ namespace CloseTheDeal.Combat
         /// </summary>
         public bool ApplyHit(float amount, Vector3 point, Vector3 direction, int attackerClientId, Vector3 shove, Vector3 killShove, float controlLossSeconds)
         {
-            if (!IsServerStarted || _dead.Value)
+            if (!IsServerStarted || _dead.Value || IsFriendlyFire(attackerClientId, gameObject))
                 return false;
 
             float left = Mathf.Max(0f, _health.Value - Mathf.Max(0f, amount));
@@ -393,7 +415,11 @@ namespace CloseTheDeal.Combat
             Vector3 position = _hasRespawnOverride ? _respawnOverride : _safePosition;
             _hasRespawnOverride = false;
 
-            if (_rigidbody != null)
+            if (_motor != null && IsServerStarted)
+            {
+                _motor.NotifyServerTeleport(position);
+            }
+            else if (_rigidbody != null)
             {
                 _rigidbody.position = position;
                 _rigidbody.linearVelocity = Vector3.zero;

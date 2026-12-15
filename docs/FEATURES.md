@@ -1,6 +1,6 @@
 # Seal the Deal Features and System Docs
 
-**Status:** Current · **Last updated:** 2026-11-22
+**Status:** Current · **Last updated:** 2026-11-29
 
 Master index of every gameplay, networking, UI, art, and tooling feature in **Seal the Deal**, linking each feature to its owning system doc, code folder, current verification state, and open gaps. For design scope and roadmap rules, see [GDD.md](GDD.md); for technical decisions, see [DECISIONS.md](DECISIONS.md); for active branch claims and release risks, see [WORKBOARD.md](WORKBOARD.md).
 
@@ -19,7 +19,7 @@ Master index of every gameplay, networking, UI, art, and tooling feature in **Se
 |---|---|---|---|---|---|---|
 | Predicted movement (walk, sprint, crouch, slide, mantle) | v1 | Current | Compiled; solo scripted checks | [PLAYER_MOVEMENT.md](systems/PLAYER_MOVEMENT.md) | `Scripts/Player/` | Confirm feel and 8-player reconcile bandwidth in live 4v4 |
 | Active ragdoll chasing animation clips (`RagdollWorld`) | v1 | Current | Compiled; solo frame strips | [CHARACTER_ANIMATION.md](systems/CHARACTER_ANIMATION.md) | `Scripts/Player/` | Needs live playtest; Kevin Iglesias clips need licence/replacement decision |
-| True-POV first-person arms and held weapon (`PlayerViewmodel`) | v1 | Current | Compiled; solo F5 polish; pistol grip hand seen in play as host, standing (2026-11-21) | [VIEWMODEL.md](systems/VIEWMODEL.md) | `Scripts/Player/Viewmodel/` | `WeaponView` now drives it (kick, slide, reload) and no longer draws its own gun when it is present (2026-11-22, compiled, unplayed); `Equip` still not called, so the AR-15 shows as the pistol; left hand still the crumpling mitten |
+| True-POV first-person arms and held weapon (`PlayerViewmodel`) | v1 | Current | The joining player checked the flatter palm in first and third person and the straighter holding wrist at full pull in WeaponTest (2026-11-28). Top-ups, empty clicks and interruption also checked. | [VIEWMODEL.md](systems/VIEWMODEL.md) | `Scripts/Player/Viewmodel/` | WeaponView equips the rifle’s own model. The pistol uses a fitted support hand for the empty reload. The development two-handed pistol hold still uses the original mitten. |
 | Head-mounted animated eye cards | v1 | Current | Compiled; solo checked | [CHARACTER_EYES.md](systems/CHARACTER_EYES.md) | `Scripts/Player/` | Needs visual check in multiplayer |
 | Hit flinch reactions, death ragdoll, knocked-out stun and test dummy/bench | v1 | Current | Compiled; flinch tested on dummy; death/knockout compiled only | [HIT_REACTIONS.md](systems/HIT_REACTIONS.md) | `Scripts/Player/`, `Scripts/Combat/` | Needs live Play Mode and multi-client verification; confirm final knockout threshold/duration with Adam |
 
@@ -27,7 +27,7 @@ Master index of every gameplay, networking, UI, art, and tooling feature in **Se
 
 | Feature | Scope | Status | Verification | Doc | Code | Open Gaps / Decisions |
 |---|---|---|---|---|---|---|
-| Hitscan guns (pistol, AR-15), bloom, reload, lag rewind | v1 | Current | Compiled; solo/host lane checks | [WEAPONS.md](systems/WEAPONS.md) | `Scripts/Combat/` | Soft muzzle flash, flying tracer, impact burst and bullet holes added 2026-11-22 (compiled, offscreen renders only, unplayed); decide friendly fire on/off |
+| Hitscan guns (pistol, AR-15), bloom, reload, lag rewind | v1 | Current | Solo and host lane checks. The host and joining Windows client both played the slide cue only on the 1.36 s empty pistol reload (2026-11-28). | [WEAPONS.md](systems/WEAPONS.md) | `Scripts/Combat/` | Soft muzzle flash, flying tracer, impact burst and bullet holes added 2026-11-22 (compiled, offscreen renders only, unplayed); decide friendly fire on/off |
 | Knockback blasts, health, regeneration and respawn; weapon test scene | v1 | Current | Compiled; host checks; regeneration and the WeaponTest roof range seen in the editor as host (2026-11-22) | [WEAPONS.md](systems/WEAPONS.md) | `Scripts/Combat/`, `Editor/Dev/WeaponTestScene.cs` | Confirm blast damage/knockback balance in 4v4; regeneration is not in the GDD (Adam to confirm the 5 s wait and 10/s rate); regeneration and targets not yet seen from a client |
 | Breakable glass panes and shard bursts | v1 | Current | Compiled; host lane checks; host-checked in KitOffice (shots and thrown bodies, every kit glass piece) | [GLASS.md](systems/GLASS.md) | `Scripts/Glass/` | Needs multi-client shatter test after `OverlapSphere` blast fix, and in KitOffice; kit frames stop blocking once their pane breaks |
 | Local blood splat projector shader and drop bursts | v1 | Current | Compiled; host seen on 1 machine | [BLOOD.md](systems/BLOOD.md) | `Scripts/Effects/` | Needs art-direction sign-off and multi-player visual check |
@@ -69,7 +69,7 @@ Master index of every gameplay, networking, UI, art, and tooling feature in **Se
 | Live-sky title screen and screen transitions | v1 | Current | Compiled; headless check | [UI_TITLE.md](systems/UI_TITLE.md) | `Scripts/UI/Title/` | Not yet played by a person on gamepad or client |
 | UI sound set, join/leave/tip cues, and audio meter | v1 | Current | Compiled; Adam's chosen sounds landed on main | [UI_SOUND.md](systems/UI_SOUND.md) | `Scripts/UI/Sound/` | Verify final levels in live 2v2 |
 | Spatial audio system, Steam Audio HRTF, and wall/floor occlusion | v1 | Current | Compiled only (unheard) | [AUDIO.md](systems/AUDIO.md) | `Scripts/Audio/`, `Plugins/SteamAudio/` | Needs headphone listening pass for voice HRTF + occlusion cutoffs; ship Apache-2.0 licence notice |
-| In-game HUD, menu, and prediction debug overlay | v1 | Current | Compiled; preview captures | [MENU_AND_HUD.md](systems/MENU_AND_HUD.md) | `Scripts/UI/` | Confirm final HUD kit parity on `Lane_Integration` |
+| In-game HUD, menu, and prediction debug overlay | v1 | Current | Compiled; floor race HUD rebuilt 2026-11-29 in direction C "graphic cuts" (slanted slabs, huge numerals, tilted event and let-go bands) after v4 "part of the office" (lift panel, goal slip, memos with ink stamps, ID badge health, gun counter, termination notice) seen in headless host captures at 1080p, 720p and 2560x1080 with scripted checks; direction C approved by Adam for commit 2026-11-29; not seen from a client | [MENU_AND_HUD.md](systems/MENU_AND_HUD.md), [ADR-0001](adr/adr-0001-health-always-visible-on-the-id-badge.md) | `Scripts/UI/`, `Scripts/FloorRace/FloorRaceHud.cs`, `Scripts/FloorRace/FloorRaceMemo.cs`, `Scripts/Combat/CombatHud.cs` | No real player names (no `LobbyRoster` in the scene); room name dropped; health-always-visible ADR still proposed; v4 kept only as an uncommitted patch; KitOffice.unity and WeaponTest.unity keep the plate HUD |
 
 ## Art, Lighting and Build
 

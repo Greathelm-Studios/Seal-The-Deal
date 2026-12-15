@@ -20,7 +20,7 @@ into Pistol.blend.
 Source (checked 2026-11-21 with renders): `source/Guns.fbx` holds the whole pack; the pistol is the mesh
 `MSR`, 776 triangles, lying on its side: length along Y with the muzzle at -Y, the gun's top toward -X,
 its width along Z. It is three loose pieces: the gun (slide, frame and grip fused), the trigger and the
-hammer. It has one material coloured from a gradient texture; that is replaced by flat named materials.
+muzzle. It has one material coloured from a gradient texture; that is replaced by flat named materials.
 """
 import math
 import os
@@ -223,14 +223,13 @@ bm.transform(Matrix.Diagonal((s * WIDTH_STRETCH, s, s * HEIGHT_STRETCH, 1)) @ Ma
 bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=WELD)
 bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 
-# ---------------------------------------------------------------- the loose pieces: gun, trigger, hammer
 pieces = sorted(islands(bm), key=len, reverse=True)
 gun_bm = keep_faces(bm, pieces[0])
 small = [keep_faces(bm, p) for p in pieces[1:]]
-# The trigger hangs inside the guard (below the shut line); the hammer sits at the back on top.
+# The separate muzzle is above the trigger.
 small.sort(key=lambda b: sum(v.co.z for v in b.verts) / len(b.verts))
 trigger_bm = small[0]
-hammer_bm = small[1] if len(small) > 1 else None
+muzzle_bm = small[1] if len(small) > 1 else None
 bm.free()
 
 top = max(v.co.z for v in gun_bm.verts)
@@ -271,8 +270,13 @@ for f in frame_bm.faces:
     f.material_index = SLOT['Grip'] if panel else SLOT['Frame']
 for f in trigger_bm.faces:
     f.material_index = SLOT['Trigger']
-if hammer_bm is not None:
-    for f in hammer_bm.faces:
+if muzzle_bm is not None:
+    rear = max(v.co.y for v in muzzle_bm.verts)
+    frame_front = min(v.co.y for v in frame_bm.verts)
+    for v in muzzle_bm.verts:
+        if abs(v.co.y - rear) < WELD:
+            v.co.y = frame_front
+    for f in muzzle_bm.faces:
         f.material_index = SLOT['Trigger']
 
 # ---------------------------------------------------------------- pivot: middle of the grip
@@ -377,11 +381,11 @@ if panel:
     logo.free()
     dot.free()
 
-if hammer_bm is not None:
-    me = bpy.data.meshes.new('_hammer')
-    hammer_bm.to_mesh(me)
+if muzzle_bm is not None:
+    me = bpy.data.meshes.new('_muzzle')
+    muzzle_bm.to_mesh(me)
     frame_bm.from_mesh(me)
-    hammer_bm.free()
+    muzzle_bm.free()
 
 # ---------------------------------------------------------------- objects
 mats = [flat(f'Pistol_{k}', v) for k, v in COLOURS.items()]

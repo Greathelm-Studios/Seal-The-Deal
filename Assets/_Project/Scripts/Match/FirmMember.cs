@@ -261,10 +261,32 @@ namespace CloseTheDeal.MatchMode
             if (!IsServerStarted)
                 return;
 
-            _rigidbody.position = position;
-            transform.position = position;
-            _rigidbody.linearVelocity = Vector3.zero;
+            if (_motor != null)
+            {
+                _motor.NotifyServerTeleport(position);
+            }
+            else
+            {
+                _rigidbody.position = position;
+                transform.position = position;
+                _rigidbody.linearVelocity = Vector3.zero;
+            }
             OutsideTicks = 0;
+        }
+
+        /// <summary>Host only. Faces the player's camera toward a yaw angle (used to point players inward on floor spawn).</summary>
+        public void ServerFace(float yaw)
+        {
+            if (IsServerStarted && Owner.IsValid)
+                TargetFace(Owner, yaw);
+        }
+
+        [TargetRpc]
+        void TargetFace(NetworkConnection connection, float yaw)
+        {
+            if (PlayerCamera.Instance != null)
+                PlayerCamera.Instance.SetLook(yaw, 0f);
+            transform.rotation = Quaternion.Euler(0f, yaw, 0f);
         }
 
         /// <summary>Host only. Shows a one-off line on this player's own screen.</summary>

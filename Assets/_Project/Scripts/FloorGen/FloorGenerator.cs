@@ -969,12 +969,12 @@ namespace CloseTheDeal.FloorGen
             return clear;
         }
 
-        const float WallThick = 0.2f, MarkGap = 0.008f;
+        const float WallThick = 0.2f, MarkGap = 0.025f;
         const int LightboxPercent = 40, PosterPercent = 40, PosterCount = 12;
         const float LightboxInset = 0.2f;
         const float PosterWidth = 0.9f, PosterTall = 1.2f, PosterHeight = 1.7f;
         const float NumberSize = 2.6f, NumberHeight = 2.2f;
-        const float NameWidth = 2.4f, NameTall = 0.22f, NameHeight = 2.5f;
+        const float NameWidth = 2.4f, NameTall = 0.22f, NameHeight = 2.78f;
         const float SloganTall = 0.62f, SloganHeight = 3.95f;
         const int SloganPicks = 1000;
 
@@ -1028,7 +1028,8 @@ namespace CloseTheDeal.FloorGen
                         if (!here.IsPublic || other < 0 || layout.Rooms[other].IsPublic)
                             continue;
 
-                        if (edge.DoorAt != 0)
+                        if (edge.DoorAt != 0 && edge.Kind == EdgeKind.Solid
+                            && layout.StairAt(i, j) < 0 && layout.StairAt(i + dx, j + dy) < 0)
                         {
                             bool alongX = dx == 0;
                             layout.Marks.Add(new WallMark
@@ -1111,7 +1112,7 @@ namespace CloseTheDeal.FloorGen
                             break;
                         }
 
-                        if (layout.Rooms[room].IsCorridor)
+                        if (layout.Rooms[room].IsCorridor || layout.Rooms[room].Kind == RoomKind.ManagersOffice)
                             continue;
                         for (int k = 0; k < LootNodes.Length; k += 2)
                         {
@@ -1202,6 +1203,12 @@ namespace CloseTheDeal.FloorGen
 
                 layout.HasBriefcase = true;
                 layout.Briefcase = spot;
+                for (int r = layout.LootSpots.Count - 1; r >= 0; r--)
+                {
+                    FloorSpot ls = layout.LootSpots[r];
+                    if (ls.Level == spot.Level && (ls.X - spot.X) * (ls.X - spot.X) + (ls.Y - spot.Y) * (ls.Y - spot.Y) < 6.25f)
+                        layout.LootSpots.RemoveAt(r);
+                }
                 layout.CaseToGoal = FloorNav.Metres(toGoal[n]);
                 layout.CaseToStartA = FloorNav.Metres(fromA[n]);
                 layout.CaseToStartB = FloorNav.Metres(fromB[n]);

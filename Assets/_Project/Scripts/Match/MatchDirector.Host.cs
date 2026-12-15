@@ -19,10 +19,10 @@ namespace CloseTheDeal.MatchMode
         }
 
         /// <summary>True when hosting and waiting for the first match.</summary>
-        public bool CanHostStart => IsServerStarted && _live && Ruleset.Ready && Phase == MatchPhase.Waiting;
+        public bool CanHostStart => IsServerStarted && _live && Ruleset != null && Ruleset.Ready && Phase == MatchPhase.Waiting;
 
         /// <summary>True when hosting and a match result is in.</summary>
-        public bool CanHostRematch => IsServerStarted && _live && Ruleset.Ready && Phase == MatchPhase.Ended;
+        public bool CanHostRematch => IsServerStarted && _live && Ruleset != null && Ruleset.Ready && Phase == MatchPhase.Ended;
 
         /// <summary>Host only. Starts the first match with current joiner firms.</summary>
         public void HostStart()

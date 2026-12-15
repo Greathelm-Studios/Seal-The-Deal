@@ -33,6 +33,7 @@ namespace CloseTheDeal.FloorRace
         int _liftCarrierId = -1;
         int _startAFirm;
         int _pollTicks;
+        uint _boardingStartedTick;
         Vector3 _caseHome;
         bool _hasCaseHome;
 
@@ -50,6 +51,7 @@ namespace CloseTheDeal.FloorRace
             _freshMatch = false;
             _liftCarrierId = -1;
             _startAFirm = 0;
+            _boardingStartedTick = 0;
             Array.Clear(_wipeTick, 0, _wipeTick.Length);
             TeamSpawner.SpawnOverride = ChooseJoinSpawn;
             GunPickups.SpawnLoose = _loot.SpawnLoose;
@@ -93,10 +95,34 @@ namespace CloseTheDeal.FloorRace
             _freshMatch = true;
             _liftCarrierId = -1;
             _startAFirm = 0;
+            _boardingStartedTick = 0;
             _hasCaseHome = false;
             Array.Clear(_wipeTick, 0, _wipeTick.Length);
             Match.ServerBeginWaiting();
             SetState(new FloorRaceState { Seed = seed, Floor = 1, Stage = RaceStage.Building, StageTick = TimeManager.Tick, LiftFirm = MatchDirector.NoFirm });
+        }
+
+        /// <summary>Host only. Clears active match floor/loot back to Idle when everyone returns to Reception.</summary>
+        public void ServerReturnToIdle()
+        {
+            if (!IsServerStarted)
+                return;
+
+            ForceDropItems();
+            _loot?.DespawnAll();
+            _freshMatch = false;
+            _liftCarrierId = -1;
+            _boardingStartedTick = 0;
+            _hasCaseHome = false;
+            Array.Clear(_wipeTick, 0, _wipeTick.Length);
+            SetState(new FloorRaceState
+            {
+                Seed = _state.Value.Seed,
+                Floor = 1,
+                Stage = RaceStage.Idle,
+                StageTick = TimeManager != null ? TimeManager.Tick : 0u,
+                LiftFirm = MatchDirector.NoFirm
+            });
         }
 
         public void ServerStep(uint tick)
@@ -149,6 +175,9 @@ namespace CloseTheDeal.FloorRace
 
         void StepMembers()
         {
+            if (Match.Phase != MatchPhase.Running && Match.Phase != MatchPhase.Countdown)
+                return;
+
             BuiltFloor floor = StandingFloor;
             FloorLayout layout = floor.Layout;
             float margin = _profile.OutsideMargin;
@@ -156,6 +185,11 @@ namespace CloseTheDeal.FloorRace
             for (int i = FirmMember.All.Count - 1; i >= 0; i--)
             {
                 FirmMember member = FirmMember.All[i];
+                if (LobbyRoom.Instance != null && LobbyRoom.Instance.Contains(member.Position))
+                {
+                    member.OutsideTicks = 0;
+                    continue;
+                }
                 Health health = HealthOf(member);
                 bool dead = health != null && health.IsDead;
                 bool carrying = Match.IsCarrying(member);
@@ -262,7 +296,7 @@ namespace CloseTheDeal.FloorRace
         void StepWipes(uint tick)
         {
             RaceStage stage = _state.Value.Stage;
-            if (stage == RaceStage.Departing || stage == RaceStage.Building)
+            if (Match.Phase != MatchPhase.Running || stage == RaceStage.Departing || stage == RaceStage.Building)
             {
                 Array.Clear(_wipeTick, 0, _wipeTick.Length);
                 return;
@@ -315,12 +349,29 @@ namespace CloseTheDeal.FloorRace
         {
             FirmMember carrier = Match.Carrier();
             if (carrier == null || IsDown(carrier) || !InExitLift(carrier.Position))
+            {
+                _boardingStartedTick = 0;
                 return;
+            }
 
             CountAboard(carrier.Firm, out int aboard, out int living);
             if (aboard < living)
-                return;
+            {
+                if (_profile.BoardingGraceSeconds <= 0f)
+                {
+                    _boardingStartedTick = 0;
+                    return;
+                }
+                if (_boardingStartedTick == 0)
+                {
+                    _boardingStartedTick = tick;
+                    return;
+                }
+                if (tick - _boardingStartedTick < TimeManager.TimeToTicks(_profile.BoardingGraceSeconds, TickRounding.RoundUp))
+                    return;
+            }
 
+            _boardingStartedTick = 0;
             _liftCarrierId = carrier.ObjectId;
             FloorRaceState state = _state.Value;
             state.Stage = RaceStage.Departing;
@@ -355,6 +406,7 @@ namespace CloseTheDeal.FloorRace
             ForceDropItems();
             _loot.DespawnAll();
             _hasCaseHome = false;
+            _boardingStartedTick = 0;
             state.Floor++;
             state.Stage = RaceStage.Building;
             state.StageTick = tick;
@@ -407,7 +459,18 @@ namespace CloseTheDeal.FloorRace
             if (carrier == null || carrier.Firm != state.LiftFirm)
                 carrier = FirstOf(state.LiftFirm);
             if (carrier != null)
+            {
                 Match.ServerHandBriefcase(carrier);
+            }
+            else
+            {
+                Vector3 dropSpot = layout.HasArrivalLift
+                    ? _floor.World(layout.ArrivalLift.CarX, layout.ArrivalLift.CarY, layout.ArrivalLift.Level * FloorLayout.StoreyHeight + CaseReturnHeight)
+                    : StartOf(0, 0) + Vector3.up * CaseReturnHeight;
+                Match.ServerPlaceBriefcase(dropSpot, Quaternion.identity, layout.Floor);
+                _caseHome = dropSpot;
+                _hasCaseHome = true;
+            }
             Match.ServerSetBriefcaseFloor(layout.Floor);
             SetStage(RaceStage.HeadStart, tick);
         }
@@ -449,6 +512,16 @@ namespace CloseTheDeal.FloorRace
             return true;
         }
 
+        float InwardYaw(Vector3 position)
+        {
+            if (_floor == null)
+                return 0f;
+            Vector3 center = _floor.World(_floor.Layout.Cols * FloorLayout.Cell * 0.5f, _floor.Layout.Rows * FloorLayout.Cell * 0.5f, position.y);
+            Vector3 dir = center - position;
+            dir.y = 0f;
+            return dir.sqrMagnitude > 0.001f ? Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg : 0f;
+        }
+
         // Alive or dead, the player ends up standing here.
         void PutAt(FirmMember member, Vector3 position)
         {
@@ -456,6 +529,8 @@ namespace CloseTheDeal.FloorRace
             if (health == null || !health.ServerRespawnAt(position))
                 member.ServerTeleport(position);
             member.OutsideTicks = 0;
+            if (_floor != null)
+                member.ServerFace(InwardYaw(position));
         }
 
         bool ChooseJoinSpawn(int team, int slot, out Vector3 position, out Quaternion rotation)
@@ -464,8 +539,11 @@ namespace CloseTheDeal.FloorRace
             rotation = Quaternion.identity;
             if (_floor == null)
                 return false;
+            if (LobbyRoom.Instance != null && (Match == null || (Match.Phase != MatchPhase.Countdown && Match.Phase != MatchPhase.Running)))
+                return false;
 
             position = StartOf(team, slot);
+            rotation = Quaternion.Euler(0f, InwardYaw(position), 0f);
             return true;
         }
 

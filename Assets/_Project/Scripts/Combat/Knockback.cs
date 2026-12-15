@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using CloseTheDeal.Glass;
+using CloseTheDeal.MatchMode;
 using CloseTheDeal.Player;
 using CloseTheDeal.Props;
 using CloseTheDeal.Tower;
@@ -84,17 +85,18 @@ namespace CloseTheDeal.Combat
                 Vector3 velocity = ThrowVelocity(point, chest, blast, blast.Speed);
                 float damage = blast.Damage * Strength(point, chest, blast);
 
+                bool friendly = health != null && Health.IsFriendlyFire(attackerClientId, health.gameObject);
                 // A living body takes the damage and the throw together; a dead or health-less one is only thrown.
-                bool handled = health != null && blast.Damage > 0f
+                bool handled = !friendly && health != null && blast.Damage > 0f
                     && health.ApplyHit(damage, chest, chest - point, attackerClientId, velocity, velocity, blast.ControlLossSeconds);
-                if (!handled && health != null && !health.IsDead && health.KnockoutShoveSpeed > 0f
+                if (!friendly && !handled && health != null && !health.IsDead && health.KnockoutShoveSpeed > 0f
                     && velocity.sqrMagnitude >= health.KnockoutShoveSpeed * health.KnockoutShoveSpeed)
                 {
                     handled = health.KnockOut(velocity, Mathf.Max(health.DefaultKnockoutSeconds, blast.ControlLossSeconds), chest);
                 }
-                if (!handled && motor != null)
+                if (!friendly && !handled && motor != null)
                     motor.ApplyKnockback(velocity, blast.ControlLossSeconds);
-                return motor != null;
+                return !friendly && motor != null;
             }
 
             Prop prop = hit.GetComponentInParent<Prop>();

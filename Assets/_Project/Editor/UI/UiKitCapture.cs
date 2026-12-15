@@ -48,7 +48,8 @@ namespace CloseTheDeal.Editor.UI
             string mode = Arg("-uiCaptureMode") ?? "capture";
             string folder = Arg("-uiCaptureOut") ?? "Temp/UiCapture";
             Directory.CreateDirectory(folder);
-            EditorSceneManager.OpenScene(UiKitSetup.IntegrationScene, OpenSceneMode.Single);
+            // Lane_Integration was deleted on 2026-11-22; pass -uiCaptureScene Assets/_Project/Scenes/FloorRace.unity.
+            EditorSceneManager.OpenScene(Arg("-uiCaptureScene") ?? UiKitSetup.IntegrationScene, OpenSceneMode.Single);
             SessionState.SetBool(ActiveKey, true);
             SessionState.SetString(OutKey, Path.GetFullPath(folder));
             SessionState.SetString(ModeKey, mode);

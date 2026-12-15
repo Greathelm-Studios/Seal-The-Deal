@@ -136,6 +136,9 @@ namespace CloseTheDeal.Combat
         [Tooltip("How long a reload takes, in seconds. The gun can't fire during it; switching guns cancels it.")]
         [Min(0.1f)] public float ReloadSeconds = 1.4f;
 
+        [Tooltip("The left hand's slide motion on an empty reload. A longer clip extends the empty reload to its length in seconds. Topping up keeps the regular reload time and magazine change.")]
+        public AnimationClip EmptyReloadRack;
+
         [Tooltip("How long after switching to this gun it can first fire, in seconds.")]
         [Min(0f)] public float EquipSeconds = 0.35f;
 
@@ -196,6 +199,10 @@ namespace CloseTheDeal.Combat
 
         /// <summary>Seconds between shots.</summary>
         public float ShotInterval => 60f / Mathf.Max(1f, RoundsPerMinute);
+
+        internal float ReloadDuration(bool fromEmpty) => fromEmpty && EmptyReloadRack != null
+            ? Mathf.Max(ReloadSeconds, EmptyReloadRack.length)
+            : ReloadSeconds;
 
         /// <summary>The kick for a shot of a burst (0 = first shot): X sideways, Y up, degrees. Past the end the pattern carries on from PatternLoopFrom.</summary>
         public Vector2 KickFor(int shotInBurst)

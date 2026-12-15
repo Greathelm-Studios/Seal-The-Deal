@@ -40,6 +40,13 @@ MonoBehaviour:
   ReloadDrop: 0.1
   ReloadTilt: 40
   ReloadRoll: 25
+  RackHandModel: {fileID: 8895212869894808185, guid: 26758b33f1368b54eb28e964cd27c345, type: 3}
+  RackBodyMeshes:
+  - {fileID: 4300000, guid: 3cad18c3633424743911fbac0e784679, type: 2}
+  - {fileID: 4300000, guid: b4926ff5dd8802942aafcabcccedb306, type: 2}
+  - {fileID: 4300000, guid: c3d494806fe8a5e4eb6795fe262863d7, type: 2}
+  RackShift: {x: -0.005, y: 0.01, z: -0.015}
+  RackTurn: {x: -8, y: 38, z: 8}
   BodyViewHeadFollow: 0.08
   BodyViewSmoothing: 0.22
   BodyViewForward: 0.065

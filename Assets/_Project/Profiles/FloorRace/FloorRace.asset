@@ -13,11 +13,13 @@ MonoBehaviour:
   m_Name: FloorRace
   m_EditorClassIdentifier: Assembly-CSharp::CloseTheDeal.FloorRace.FloorRaceProfile
   Floors: {fileID: 11400000, guid: c89e37d0fd747684487736384486e0f5, type: 2}
+  FloorTimeLimitSeconds: 120
   DoorSeconds: 0.8
+  BoardingGraceSeconds: 5
   DepartHoldSeconds: 0.7
   CabinSize: {x: 3.2, y: 2.6, z: 3.2}
   BuildLeadSeconds: 0.5
-  HeadStartSeconds: 12
+  HeadStartSeconds: 6
   TeardownSeconds: 1
   WipeRespawnSeconds: 2
   FallSeconds: 1.2

@@ -126,7 +126,9 @@ namespace CloseTheDeal.Audio
             _flatSource.spatialBlend = 0f;
             _flatSource.priority = 64;
 
-            _fallbackListener = gameObject.AddComponent<AudioListener>();
+            var listenerGo = new GameObject("Fallback Listener");
+            listenerGo.transform.SetParent(transform, false);
+            _fallbackListener = listenerGo.AddComponent<AudioListener>();
             _fallbackListener.enabled = false;
 
             SceneManager.sceneLoaded += OnSceneLoaded;

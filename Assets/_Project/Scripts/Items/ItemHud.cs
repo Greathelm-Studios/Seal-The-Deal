@@ -53,6 +53,8 @@ namespace CloseTheDeal.Items
         UiTween _handsRise;
         Vector2 _promptHome;
         Vector2 _handsHome;
+        float _handsBaseWidth;
+        float _useLabelBaseWidth;
         float _loadWidth;
         float _labelAfterKey;
         float _promptCapWidth;
@@ -88,6 +90,8 @@ namespace CloseTheDeal.Items
 
             _promptHome = _prompt.anchoredPosition;
             _handsHome = _hands.anchoredPosition;
+            _handsBaseWidth = _hands.sizeDelta.x;
+            _useLabelBaseWidth = _useLabel.rectTransform.sizeDelta.x;
             _loadWidth = ((RectTransform)_handsLoadFill.parent).rect.width;
             _promptCapWidth = ((RectTransform)_promptKeyCap.transform).rect.width;
             _labelAfterKey = _promptLabel.rectTransform.anchoredPosition.x;
@@ -177,6 +181,8 @@ namespace CloseTheDeal.Items
         void RefreshDevice()
         {
             LabelKeys();
+            if (_useHint != null && _useHint.activeSelf)
+                FitUseHint();
             if (_refusalLeft > 0f)
                 DrawPrompt(RefusalText(_refusal), false, _tokens.Amber, _tokens.Navy);
             else if (_shown)
@@ -257,11 +263,34 @@ namespace CloseTheDeal.Items
                 bool usable = !string.IsNullOrEmpty(item.UseVerb);
                 _useHint.SetActive(usable);
                 if (usable)
+                {
                     _useLabel.text = item.UseVerb;
+                    FitUseHint();
+                }
+                else
+                {
+                    _hands.sizeDelta = new Vector2(_handsBaseWidth, _hands.sizeDelta.y);
+                }
                 SetLoad(_carrier != null ? _carrier.Load : 0f);
             }
 
             ShowHands(full);
+        }
+
+        void FitUseHint()
+        {
+            if (_useHint == null || _useLabel == null)
+                return;
+
+            float labelWidth = Mathf.Max(_useLabelBaseWidth, _useLabel.GetPreferredValues(_useLabel.text).x + 8f);
+            Resize(_useLabel.rectTransform, labelWidth);
+            if (_useHint.transform is RectTransform hintRect)
+            {
+                float hintWidth = _useLabel.rectTransform.anchoredPosition.x + labelWidth;
+                Resize(hintRect, hintWidth);
+                float rightEdge = hintRect.anchoredPosition.x + hintWidth + 16f;
+                _hands.sizeDelta = new Vector2(Mathf.Max(_handsBaseWidth, rightEdge), _hands.sizeDelta.y);
+            }
         }
 
         void SetLoad(float load)

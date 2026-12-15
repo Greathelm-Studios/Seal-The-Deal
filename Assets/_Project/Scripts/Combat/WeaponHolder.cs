@@ -95,6 +95,7 @@ namespace CloseTheDeal.Combat
 
         /// <summary>A reload began, with how long it takes in seconds. Every machine.</summary>
         public event Action<float> ReloadStarted;
+        internal bool ReloadStartedEmpty { get; private set; }
 
         /// <summary>The host confirmed the magazine is full. Shooter's own game only.</summary>
         public event Action ReloadFinished;
@@ -419,7 +420,8 @@ namespace CloseTheDeal.Combat
             WeaponDefinition weapon = ActiveWeapon;
             if (!IsOwner || weapon == null || _health.IsIncapacitated || _state != WeaponState.Ready)
                 return false;
-            if (OwnerAmmo(_localActive) >= weapon.MagazineSize)
+            int rounds = OwnerAmmo(_localActive);
+            if (rounds >= weapon.MagazineSize)
                 return false;
 
             _triggerPressed = false;
@@ -427,9 +429,10 @@ namespace CloseTheDeal.Combat
             _dryClickPending = false;
             _reloadConfirmed = false;
             _state = WeaponState.Reloading;
-            _stateEndsAt = Time.time + weapon.ReloadSeconds;
-            _stateDuration = weapon.ReloadSeconds;
-            ReloadStarted?.Invoke(weapon.ReloadSeconds);
+            bool fromEmpty = rounds == 0;
+            _stateDuration = weapon.ReloadDuration(fromEmpty);
+            _stateEndsAt = Time.time + _stateDuration;
+            NotifyReloadStarted(_stateDuration, fromEmpty);
             ServerReload((byte)_localActive, ++_ownerReloadRequest);
             return true;
         }
@@ -915,8 +918,10 @@ namespace CloseTheDeal.Combat
             _hostReloadRequest = request;
 
             _hostReloading = true;
-            _hostReloadDoneTick = TimeManager.Tick + TimeManager.TimeToTicks(weapon.ReloadSeconds);
-            RpcReloadStarted(weapon.ReloadSeconds);
+            bool fromEmpty = _hostAmmo[slot] == 0;
+            float seconds = weapon.ReloadDuration(fromEmpty);
+            _hostReloadDoneTick = TimeManager.Tick + TimeManager.TimeToTicks(seconds);
+            RpcReloadStarted(seconds, fromEmpty);
         }
 
         [ServerRpc]
@@ -989,8 +994,14 @@ namespace CloseTheDeal.Combat
         }
 
         [ObserversRpc(ExcludeOwner = true)]
-        void RpcReloadStarted(float seconds)
+        void RpcReloadStarted(float seconds, bool fromEmpty)
         {
+            NotifyReloadStarted(seconds, fromEmpty);
+        }
+
+        void NotifyReloadStarted(float seconds, bool fromEmpty)
+        {
+            ReloadStartedEmpty = fromEmpty;
             ReloadStarted?.Invoke(seconds);
         }
 

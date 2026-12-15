@@ -46,6 +46,7 @@ namespace CloseTheDeal.Player
             public bool Crouch;
             /// <summary>Jump is held down; letting go while rising cuts the jump short.</summary>
             public bool JumpHeld;
+            public sbyte Pitch;
             public OneShots OneShots;
             uint _tick;
 
@@ -68,6 +69,7 @@ namespace CloseTheDeal.Player
             public byte Crouch;
             public FeedbackCounters Counters;
             public SlideData Slide;
+            public byte TeleportSeq;
             uint _tick;
 
             public void Dispose() { }
@@ -194,6 +196,10 @@ namespace CloseTheDeal.Player
         uint _currentTick;
         MoveInput _lastRealInput;
         bool _countersSeeded;
+        byte _teleportSeq;
+        byte _lastReconciledTeleportSeq;
+        bool _teleportSeqSeeded;
+        bool _suppressNextCorrection;
         GroundHit _ground;
 
         public MoveState State => _state;
@@ -271,6 +277,10 @@ namespace CloseTheDeal.Player
             _slide = default;
             _lastRealInput = default;
             _countersSeeded = false;
+            _teleportSeq = 0;
+            _lastReconciledTeleportSeq = 0;
+            _teleportSeqSeeded = false;
+            _suppressNextCorrection = false;
             _ground = default;
             LastCorrectionMetres = 0f;
             CorrectionCount = 0;
@@ -342,6 +352,7 @@ namespace CloseTheDeal.Player
 
             PlayerCamera cam = PlayerCamera.Instance;
             float yaw = cam != null ? cam.Yaw : _rigidbody.rotation.eulerAngles.y;
+            sbyte pitch = (sbyte)Mathf.RoundToInt(Mathf.Clamp(cam != null ? cam.Pitch : 0f, -89f, 89f));
             return new MoveInput
             {
                 Move = _input.Move,
@@ -349,6 +360,7 @@ namespace CloseTheDeal.Player
                 Sprint = _input.Sprint,
                 Crouch = _input.Crouch,
                 JumpHeld = _input.JumpHeld,
+                Pitch = pitch,
                 // Attack and the other buttons belong to the weapon and item systems; movement only takes Jump.
                 OneShots = new OneShots { Jump = _input.Consume(PlayerPress.Jump) }
             };
@@ -366,8 +378,23 @@ namespace CloseTheDeal.Player
                 Jump = _jump,
                 Crouch = (byte)Mathf.RoundToInt(Mathf.Clamp01(_crouch) * 255f),
                 Counters = _counters,
-                Slide = _slide
+                Slide = _slide,
+                TeleportSeq = _teleportSeq
             });
+        }
+
+        /// <summary>Host only. Teleports the player body cleanly and marks the jump so clients ignore the reconcile snap.</summary>
+        public void NotifyServerTeleport(Vector3 position)
+        {
+            if (!IsServerStarted)
+                return;
+
+            unchecked { _teleportSeq++; }
+            _pendingKnock = Vector3.zero;
+            _slide = default;
+            _rigidbody.position = position;
+            transform.position = position;
+            _rigidbody.linearVelocity = Vector3.zero;
         }
 
         [Replicate]
@@ -377,12 +404,8 @@ namespace CloseTheDeal.Player
             if (!state.ContainsReplayed())
             {
                 _currentTick = input.GetTick();
-                // Merge bridge (2026-11-14): Harvey's body gun arm reads AimDirection, which came from
-                // MoveInput.Aim. The movement rework took Aim out of the input (shots carry their own
-                // aim now), so only the facing is known here: the arm follows left and right but not
-                // up and down on other machines. Real fix: send look pitch with the input and build
-                // the direction from yaw and pitch. Listed in VIEWMODEL.md's known limitations.
-                AimDirection = Quaternion.Euler(0f, input.Yaw, 0f) * Vector3.forward;
+                // The arm tracks both horizontal facing and vertical look pitch for remote players.
+                AimDirection = Quaternion.Euler(input.Pitch, input.Yaw, 0f) * Vector3.forward;
             }
 
             float dt = (float)TimeManager.TickDelta;
@@ -467,6 +490,16 @@ namespace CloseTheDeal.Player
             _crouch = data.Crouch / 255f;
             _counters = data.Counters;
             _slide = data.Slide;
+            if (!_teleportSeqSeeded)
+            {
+                _lastReconciledTeleportSeq = data.TeleportSeq;
+                _teleportSeqSeeded = true;
+            }
+            else if (data.TeleportSeq != _lastReconciledTeleportSeq)
+            {
+                _lastReconciledTeleportSeq = data.TeleportSeq;
+                _suppressNextCorrection = true;
+            }
 
             // A player who joins late must not hear every jump and landing the others made before.
             if (!IsOwner && !_countersSeeded)
@@ -484,6 +517,12 @@ namespace CloseTheDeal.Player
 
         void MeasureCorrection(uint clientTick, uint serverTick)
         {
+            if (_suppressNextCorrection)
+            {
+                _suppressNextCorrection = false;
+                return;
+            }
+
             float metres = Vector3.Distance(_tipBeforeReconcile, _rigidbody.position);
             if (metres < CorrectionNoticeMetres)
                 return;
@@ -507,7 +546,7 @@ namespace CloseTheDeal.Player
             // Signed: a replay can reach a tick older than the newest real input already stored.
             long sinceReal = (long)input.GetTick() - _lastRealInput.GetTick();
             if (sinceReal > SpectatorRepeatTicks)
-                guess = new MoveInput { Yaw = _lastRealInput.Yaw };
+                guess = new MoveInput { Yaw = _lastRealInput.Yaw, Pitch = _lastRealInput.Pitch };
             guess.OneShots.Clear();
             guess.SetTick(input.GetTick());
             return guess;
@@ -896,6 +935,7 @@ namespace CloseTheDeal.Player
             w.WriteUInt8Unpacked((byte)value.Counters.LastRefusal);
             w.WriteUInt8Unpacked(value.Counters.Landings);
             w.WriteSingleUnpacked(value.Counters.LastLandSpeed);
+            w.WriteUInt8Unpacked(value.TeleportSeq);
 
             if (hasSlideCooldown)
                 w.WriteUInt16Unpacked(value.Slide.BoostCooldownTicks);
@@ -940,6 +980,7 @@ namespace CloseTheDeal.Player
             data.Counters.LastRefusal = (MantleRefusal)r.ReadUInt8Unpacked();
             data.Counters.Landings = r.ReadUInt8Unpacked();
             data.Counters.LastLandSpeed = r.ReadSingleUnpacked();
+            data.TeleportSeq = r.ReadUInt8Unpacked();
 
             if (hasSlideCooldown)
                 data.Slide.BoostCooldownTicks = r.ReadUInt16Unpacked();

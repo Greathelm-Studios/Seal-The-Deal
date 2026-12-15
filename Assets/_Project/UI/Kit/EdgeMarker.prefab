@@ -332,6 +332,7 @@ MonoBehaviour:
   _keyline: {fileID: 454933555781279242}
   _pointer: {fileID: 7835999062864145999}
   _pointerImage: {fileID: 2811446531922508992}
+  _oppositeChevron: {fileID: 0}
   _distance: {fileID: 785618421559672400}
   _tag: {fileID: 7681643086918173855}
   _diamond: {fileID: 21300000, guid: 5d02cf57b6fd64b16907349b3c441978, type: 3}

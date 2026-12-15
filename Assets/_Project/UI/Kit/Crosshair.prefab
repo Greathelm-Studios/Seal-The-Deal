@@ -221,10 +221,10 @@ MonoBehaviour:
   - {fileID: 7448832905703668160}
   - {fileID: 6799934761946238001}
   - {fileID: 7540800200121094326}
-  _dotSize: 4
-  _armLength: 8
-  _armThickness: 2
-  _gap: 4
+  _dotSize: 2
+  _armLength: 5
+  _armThickness: 1
+  _gap: 5
   _outline: 1
 --- !u!1 &4086679826581215933
 GameObject:

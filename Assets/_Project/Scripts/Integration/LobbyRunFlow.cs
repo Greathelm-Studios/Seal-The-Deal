@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using CloseTheDeal.Combat;
+using CloseTheDeal.FloorRace;
 using CloseTheDeal.Items;
 using CloseTheDeal.Lobby;
 using CloseTheDeal.MatchMode;
@@ -149,6 +150,8 @@ namespace CloseTheDeal.Integration
 
             if (LobbyRoster.Instance != null)
                 LobbyRoster.Instance.ServerReturnToLobby();
+            FloorRaceDirector.Instance?.ServerReturnToIdle();
+            _match.ServerBeginWaiting();
             Debug.Log("[Integration] Everyone is back in the lobby; the desk is open.");
         }
 

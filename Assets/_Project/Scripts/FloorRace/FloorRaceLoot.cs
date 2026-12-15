@@ -36,6 +36,13 @@ namespace CloseTheDeal.FloorRace
             for (int i = 0; i < loot; i++)
             {
                 FloorSpot spot = layout.LootSpots[i];
+                if (layout.HasBriefcase && spot.Level == layout.Briefcase.Level)
+                {
+                    float dx = spot.X - layout.Briefcase.X;
+                    float dy = spot.Y - layout.Briefcase.Y;
+                    if (dx * dx + dy * dy < 6.25f)
+                        continue;
+                }
                 NetworkObject prefab = Pick(rng.Range(0, totalWeight));
                 Spawn(prefab, floor.World(spot, _profile.DropHeight), Quaternion.Euler(0f, rng.Range(0, 360), 0f));
             }

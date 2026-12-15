@@ -18,7 +18,7 @@ Shader "CloseTheDeal/UI/Glass"
         _BorderAlpha ("Border alpha", Range(0, 1)) = 0.38
         _EdgeLight ("Cyan edge-light alpha", Range(0, 1)) = 0.0
         _EdgeColor ("Edge-light colour (cyan)", Color) = (0.125, 0.831, 0.902, 1)
-        _Radius ("Corner radius px", Range(0, 4)) = 3
+        _Radius ("Corner radius px", Range(0, 32)) = 12
         _Mullions ("Mullions (vertical bars)", Range(0, 4)) = 0
         _BlurMix ("Blur strength", Range(0, 1)) = 1
         [HideInInspector] _StencilComp ("Stencil Comparison", Float) = 8
@@ -76,18 +76,19 @@ Shader "CloseTheDeal/UI/Glass"
                 return o;
             }
 
-            // coverage of a rounded rect (px), 1 inside
-            float RoundedCover(float2 p, float2 size, float r)
+            // signed distance from (p) to rounded rect (negative inside)
+            float RoundedSdf(float2 p, float2 size, float r)
             {
                 float2 q = abs(p - size * 0.5) - (size * 0.5 - r);
-                float d = length(max(q, 0)) + min(max(q.x, q.y), 0) - r;
-                return saturate(0.5 - d);
+                return length(max(q, 0)) + min(max(q.x, q.y), 0) - r;
             }
 
             half4 frag(Varyings i) : SV_Target
             {
                 float2 px = i.uv * i.size;
-                float cover = RoundedCover(px, i.size, _Radius);
+                float r = min(_Radius, min(i.size.x, i.size.y) * 0.5);
+                float d = RoundedSdf(px, i.size, r);
+                float cover = saturate(0.5 - d);
                 // RectMask2D
                 float2 inClip = step(_ClipRect.xy, i.world) * step(i.world, _ClipRect.zw);
                 cover *= inClip.x * inClip.y;
@@ -98,21 +99,23 @@ Shader "CloseTheDeal/UI/Glass"
                 suv = (suv - br.xy) / max(br.zw, float2(1e-4, 1e-4));
                 half3 blur = SAMPLE_TEXTURE2D(_UiGlassBlurTex, sampler_UiGlassBlurTex, suv).rgb;
 
-                // glass body: blurred scene with the paper tint over it. Without blur: tint only, denser.
+                // glass body: vertical sky-aqua Frutiger Aero refraction over live scene blur.
+                half3 aeroTint = lerp(_Tint.rgb, half3(0.83, 0.93, 1.0), saturate(i.uv.y * 0.75));
                 half tintA = lerp(_FallbackAlpha, _TintAlpha, on);
-                half3 body = lerp(_Tint.rgb, lerp(blur, _Tint.rgb, tintA), on);
+                half3 body = lerp(aeroTint, lerp(blur, aeroTint, tintA), on);
                 half alpha = lerp(tintA, 1, on);
 
                 half lit = 0;
-                // specular strip across the top (fades down)
-                half spec = (1 - smoothstep(0, _SpecHeight, i.uv.y)) * _SpecAlpha;
-                // hard diagonal sheen streak, 18 deg from vertical, 24 px + a thin echo
+                // curved specular highlight along the upper dome
+                half spec = pow(saturate(1.0 - i.uv.y / max(_SpecHeight, 0.01)), 1.65) * _SpecAlpha;
+                // soft diagonal sheen streak
                 float dx = px.x - px.y * 0.3249;                       // tan(18 deg)
                 float sx = _StreakAt * i.size.x;
-                float st = step(sx, dx) * step(dx, sx + _StreakWidth) + step(sx + _StreakWidth + 8, dx) * step(dx, sx + _StreakWidth + 12);
+                float st = smoothstep(sx - 6.0, sx, dx) * (1.0 - smoothstep(sx + _StreakWidth, sx + _StreakWidth + 6.0, dx));
                 lit += spec + st * _StreakAlpha;
-                // 1 px inner highlight, top and left
-                lit += (step(px.y, 1.0) + step(px.x, 1.0)) * _Highlight * 0.5;
+                // inner curved top-arc highlight
+                float innerRim = smoothstep(-2.6, -0.9, d) * saturate(1.15 - i.uv.y * 1.55);
+                lit += innerRim * _Highlight * 0.72;
                 // mullions: hairline + light line at k / (n + 1)
                 if (_Mullions > 0.5)
                 {
@@ -124,9 +127,10 @@ Shader "CloseTheDeal/UI/Glass"
                     lit += step(abs(xm - 2.5), 0.75) * 0.7 * inner;       // light line beside the bar
                 }
                 body = lerp(body, _SheenColor.rgb, saturate(lit));
-                // hairline outer border
-                float2 e = min(px, i.size - px);
-                float edge = step(min(e.x, e.y), 1.0);
+                // soft bottom aqua bounce glow
+                body = lerp(body, _EdgeColor.rgb, smoothstep(-3.0, -0.8, d) * saturate(i.uv.y * 1.6 - 0.55) * 0.14);
+                // smooth SDF outer border
+                float edge = smoothstep(-1.35, -0.15, d);
                 body = lerp(body, _BorderColor.rgb, edge * _BorderAlpha);
                 // cyan edge-light along the bottom, short, fading to the ends
                 float endFade = saturate(1 - abs(i.uv.x * 2 - 1) * 1.25);

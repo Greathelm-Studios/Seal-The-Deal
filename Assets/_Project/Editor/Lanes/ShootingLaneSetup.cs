@@ -26,7 +26,7 @@ using Object = UnityEngine.Object;
 namespace CloseTheDeal.Editor.Lanes
 {
     /// <summary>Additive setup and Play Mode self-check for weapons, glass registry, and combat HUD.</summary>
-    public static class ShootingLaneSetup
+    public static partial class ShootingLaneSetup
     {
 
         const string ScenePath = "Assets/_Project/Scenes/Lanes/Lane_Shooting.unity";
@@ -74,7 +74,7 @@ namespace CloseTheDeal.Editor.Lanes
             EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
         }
 
-        static void EnsureCombatHud()
+        static void EnsureCombatHud(HudLookChoice look = HudLookChoice.Plate)
         {
             GameMenu menu = Object.FindAnyObjectByType<GameMenu>();
             Transform hud = menu != null ? menu.transform.Find("Hud") : null;
@@ -98,8 +98,15 @@ namespace CloseTheDeal.Editor.Lanes
 
             BuildHitMarker(root, tokens, so);
             BuildDamageMarks(root, so);
-            BuildWeaponColumn(root, tokens, so);
-            BuildDownCard(root, tokens, plate, so);
+            if (look == HudLookChoice.Office)
+            {
+                BuildOfficeHud(root, tokens, so);
+            }
+            else
+            {
+                BuildWeaponColumn(root, tokens, so);
+                BuildDownCard(root, tokens, plate, so);
+            }
             so.ApplyModifiedPropertiesWithoutUndo();
             Debug.Log("[Shooting Lane] Added the combat HUD under the game menu's Hud.");
         }
@@ -253,18 +260,27 @@ namespace CloseTheDeal.Editor.Lanes
 
         static void BuildDownCard(RectTransform root, UiTokens tokens, GameObject plate, SerializedObject so)
         {
-            var mid = new Vector2(0.5f, 0.5f);
-            RectTransform card = PlateAt(root, plate, "DownCard", mid, mid, new Vector2(0f, 150f), new Vector2(460f, 150f));
+            // One row in the lower centre, above the match notice line and clear of the crosshair and the top-left floor block:
+            // who and how, where you come back, the count on the right.
+            var bottom = new Vector2(0.5f, 0f);
+            const float width = 560f, height = 76f, countWidth = 76f;
+            RectTransform card = PlateAt(root, plate, "DownCard", bottom, bottom, new Vector2(0f, 196f), new Vector2(width, height));
             var group = card.gameObject.AddComponent<CanvasGroup>();
             group.blocksRaycasts = false;
             group.interactable = false;
-            TMP_Text title = HudText(card, "Title", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -18f), new Vector2(420f, 28f), tokens.Section, tokens.Navy, TextAlignmentOptions.Center, "YOU HAVE BEEN LET GO");
-            TMP_Text line = HudText(card, "Line", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -50f), new Vector2(420f, 22f), tokens.Caption, tokens.Ink3, TextAlignmentOptions.Center, "BACK ON THIS FLOOR IN");
+            var left = new Vector2(0f, 1f);
+            TMP_Text title = HudText(card, "Title", left, left, new Vector2(20f, -12f), new Vector2(width - countWidth - 36f, 28f), tokens.Section, tokens.Navy, TextAlignmentOptions.MidlineLeft, "YOU HAVE BEEN LET GO");
+            TMP_Text line = HudText(card, "Line", left, left, new Vector2(20f, -42f), new Vector2(width - countWidth - 36f, 22f), tokens.Caption, tokens.Ink3, TextAlignmentOptions.MidlineLeft, "BACK ON THIS FLOOR IN");
             line.fontSize = Mathf.Max(line.fontSize, MinHudCaption);
+            // Kill titles carry a name ("SHOWN THE WINDOW BY ..."): shrink to fit rather than cut the name off.
+            title.enableAutoSizing = true;
+            title.fontSizeMin = MinHudCaption;
+            title.fontSizeMax = title.fontSize;
             so.FindProperty("_downTitle").objectReferenceValue = title;
             so.FindProperty("_downLine").objectReferenceValue = line;
-            TMP_Text count = HudText(card, "Count", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(200f, 74f), tokens.Heading, tokens.Navy, TextAlignmentOptions.Center, "5");
-            count.fontSize = 56f;
+            var right = new Vector2(1f, 0.5f);
+            TMP_Text count = HudText(card, "Count", right, right, new Vector2(-16f, 0f), new Vector2(countWidth, 64f), tokens.Heading, tokens.Navy, TextAlignmentOptions.Center, "5");
+            count.fontSize = 44f;
             Unclipped(count);
             so.FindProperty("_downGroup").objectReferenceValue = group;
             so.FindProperty("_downCount").objectReferenceValue = count;
@@ -2004,7 +2020,7 @@ namespace CloseTheDeal.Editor.Lanes
             Check("late joiner sees the dummies as the host has them", DummyStates() == dummiesAtLeave, $"{DummyStates()}");
         }
 
-        static readonly Vector2Int[] HudSizes = { new(1920, 1080), new(1280, 720) };
+        static readonly Vector2Int[] HudSizes = { new(1920, 1080), new(1280, 720), new(2560, 1080) };
 
         static IEnumerator HudRoutine()
         {
@@ -2040,13 +2056,30 @@ namespace CloseTheDeal.Editor.Lanes
             UiSound.Played += e => { if (e == UiSoundEvent.HitMarker || e == UiSoundEvent.HitMarkerHead || e == UiSoundEvent.KillConfirm || e == UiSoundEvent.CountdownTick) sounds++; };
 
             HudShot("01_idle");
+            // A scene with a match (the floor race) shows its HUD only once the host starts it.
+            var match = Object.FindAnyObjectByType<CloseTheDeal.MatchMode.MatchDirector>();
+            if (match != null && match.CanHostStart)
+            {
+                match.HostStart();
+                yield return Until(() => match.Phase == CloseTheDeal.MatchMode.MatchPhase.Running, 30f, "the match running");
+                var briefMemo = Object.FindAnyObjectByType<CloseTheDeal.FloorRace.FloorRaceMemo>(FindObjectsInactive.Include);
+                if (briefMemo != null)
+                    yield return OfficeBrief(briefMemo);
+                yield return Seconds(4f);
+                HudShot("01b_match_running");
+            }
+
             Health target = Object.FindObjectsByType<Health>(FindObjectsSortMode.None).FirstOrDefault(h => h.GetComponent<PlayerMotor>() == null && h.GetComponent<MovingTarget>() == null);
             if (target != null && s.Holder.WeaponInSlot(0) != null)
                 yield return HudShootingStates(s, target);
             else
                 Log("NOTE  no target dummy in this scene: hit marker, kill, reload and empty states are captured in Lane_Shooting.");
 
-            yield return HudHurtAndDownStates(s);
+            var memo = Object.FindAnyObjectByType<CloseTheDeal.FloorRace.FloorRaceMemo>(FindObjectsInactive.Include);
+            if (memo != null)
+                yield return OfficeHudStates(s, hud, memo, match);
+            else
+                yield return HudHurtAndDownStates(s);
             Check("the HUD's sounds were asked for", sounds > 0, $"{sounds} hit, kill or countdown sounds requested");
         }
 
@@ -2125,6 +2158,14 @@ namespace CloseTheDeal.Editor.Lanes
             if (canvas == null || camera == null)
                 return;
 
+            // The scene with no HUD, for motion mockups: an overlay canvas is not part of camera.Render.
+            if (canvas.renderMode == RenderMode.ScreenSpaceOverlay)
+            {
+                byte[] plate = Render(camera, 1920, 1080, false);
+                if (plate != null)
+                    File.WriteAllBytes(Path.Combine(_out, $"plate_{name}_1080p.png"), plate);
+            }
+
             RenderMode mode = canvas.renderMode;
             Camera previousCamera = canvas.worldCamera;
             float plane = canvas.planeDistance;
@@ -2147,7 +2188,8 @@ namespace CloseTheDeal.Editor.Lanes
                 camera.targetTexture = previousTarget;
                 RenderTexture.active = previousActive;
                 RenderTexture.ReleaseTemporary(target);
-                File.WriteAllBytes(Path.Combine(_out, $"hud_{name}_{size.y}p.png"), image.EncodeToPNG());
+                string sizeName = size.x * 9 == size.y * 16 ? $"{size.y}p" : $"{size.x}x{size.y}";
+                File.WriteAllBytes(Path.Combine(_out, $"hud_{name}_{sizeName}.png"), image.EncodeToPNG());
                 Object.DestroyImmediate(image);
             }
 
@@ -2391,7 +2433,7 @@ namespace CloseTheDeal.Editor.Lanes
                 return;
 
             _lastClipGameFrame = Time.frameCount;
-            byte[] jpg = Render(_clipCamera != null ? _clipCamera : Camera.main, 960, 540, true);
+            byte[] jpg = _role == "hud" && _clipCamera == null ? RenderWithHud(Camera.main, 960, 540) : Render(_clipCamera != null ? _clipCamera : Camera.main, 960, 540, true);
             if (jpg != null)
                 File.WriteAllBytes(Path.Combine(_out, _clipName, $"{_clipFrame++:0000}_{Time.time:0000.000}.jpg"), jpg);
         }

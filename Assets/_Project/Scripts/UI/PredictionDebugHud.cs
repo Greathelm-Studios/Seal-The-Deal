@@ -1,3 +1,4 @@
+using CloseTheDeal.Customisation;
 using CloseTheDeal.Net;
 using CloseTheDeal.Player;
 using TMPro;
@@ -66,7 +67,7 @@ namespace CloseTheDeal.UI
                 return;
             if (_chip == null)
                 _chip = _text.transform.parent != null ? _text.transform.parent.gameObject : _text.gameObject;
-            bool show = UiSettings.NetworkStats;
+            bool show = UiSettings.NetworkStats && (FittingRoom.Instance == null || !FittingRoom.Instance.IsOpen);
             if (_chip.activeSelf != show)
                 _chip.SetActive(show);
             _shown = default; // Redraw on the next refresh when it comes back.
@@ -75,7 +76,18 @@ namespace CloseTheDeal.UI
 
         void Update()
         {
-            if (_chip != null && !_chip.activeSelf)
+            if (_text == null)
+                return;
+            if (_chip == null)
+                _chip = _text.transform.parent != null ? _text.transform.parent.gameObject : _text.gameObject;
+            bool wantVisible = UiSettings.NetworkStats && (FittingRoom.Instance == null || !FittingRoom.Instance.IsOpen);
+            if (_chip.activeSelf != wantVisible)
+            {
+                _chip.SetActive(wantVisible);
+                _shown = default;
+                _nextTime = 0f;
+            }
+            if (!wantVisible)
                 return;
 
             if (Time.unscaledTime < _nextTime)

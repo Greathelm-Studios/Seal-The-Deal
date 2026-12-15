@@ -40,8 +40,8 @@ namespace CloseTheDeal.Editor.UI
             Box(head, "CrumbBullet", 96f, 34f, 8f, 8f, t.Black);
             TextMeshProUGUI crumb = Label(head, "Breadcrumb", 116f, 26f, 900f, 28f, "SEAL THE DEAL · SETTINGS", t.Micro, t.Ink2);
             crumb.fontSize = t.Body.Size;
-            Label(head, "Heading", 96f, 78f, 900f, 56f, "SETTINGS", t.Heading, t.Navy);
-            Label(head, "Subline", 96f, 134f, 900f, 28f, "PLAYER PREFERENCES · KEPT ON THIS PC", t.Micro, t.Ink2).fontSize = t.Body.Size;
+            Label(head, "Heading", 96f, 66f, 900f, 76f, "SETTINGS", t.Heading, t.Navy);
+            Label(head, "Subline", 96f, 140f, 900f, 28f, "PLAYER PREFERENCES · KEPT ON THIS PC", t.Micro, t.Ink2).fontSize = t.Body.Size;
 
             RectTransform tabsLine = RevealLine(frame, "Tabs");
             reveal.Add(tabsLine.GetComponent<CanvasGroup>());
@@ -119,9 +119,9 @@ namespace CloseTheDeal.Editor.UI
                 "Volume for each part of the game's sound.",
                 "Motion, the crosshair and the network readout.",
             };
-            UiKitScreens.Hint(parent, "PreviousTab", 96f, 172f, string.Empty, keyboard: "Q", padControl: "leftShoulder", width: 48f);
+            UiKitScreens.Hint(parent, "PreviousTab", 96f, 180f, string.Empty, keyboard: "Q", padControl: "leftShoulder", width: 48f);
             const float barLeft = 216f; // leave room between the shoulder keycap and the focus chevrons
-            RectTransform bar = At(parent, "TabBar", barLeft, 164f, 4 * 236f, t.SecondaryHeight);
+            RectTransform bar = At(parent, "TabBar", barLeft, 172f, 4 * 236f, t.SecondaryHeight);
             var tabs = new UiButton[names.Length];
             for (int i = 0; i < names.Length; i++)
             {
@@ -141,8 +141,8 @@ namespace CloseTheDeal.Editor.UI
                 };
             }
 
-            UiKitScreens.Hint(parent, "NextTab", barLeft + 4 * 236f + 8f, 172f, string.Empty, keyboard: "E", padControl: "rightShoulder", width: 64f);
-            Box(parent, "TabHairline", 96f, 220f, 1120f, 1f, t.Hair);
+            UiKitScreens.Hint(parent, "NextTab", barLeft + 4 * 236f + 8f, 180f, string.Empty, keyboard: "E", padControl: "rightShoulder", width: 64f);
+            Box(parent, "TabHairline", 96f, 228f, 1120f, 1f, t.Hair);
             rule = Node(bar, "Rule");
             rule.anchorMin = rule.anchorMax = new Vector2(0f, 1f);
             rule.pivot = new Vector2(0f, 1f);
@@ -281,7 +281,8 @@ namespace CloseTheDeal.Editor.UI
             Box(row, "Hairline", 0f, height - 1f, 1120f, 1f, t.Hair);
 
             RectTransform capRoot = At(row, "KeyCap", 724f, 3f, 160f, 34f);
-            Img(capRoot, UiKitArt.Outline1, t.Navy);
+            Img(capRoot, UiKitArt.Round8, new Color(0.95f, 0.96f, 0.98f, 1f));
+            Box(capRoot, "Border", 0f, 0f, 160f, 34f, t.Hair, UiKitArt.Ring8);
             TextMeshProUGUI cap = Text(Fill(capRoot, "Key"), "—", t.Label, t.Navy, TextAlignmentOptions.Center);
 
             var button = Instance<UiButton>(UiKitComponents.Secondary, row, "KeyButton");
@@ -296,7 +297,8 @@ namespace CloseTheDeal.Editor.UI
             EditorUtility.SetDirty(button);
 
             RectTransform padRoot = At(row, "PadCap", 964f, 3f, 72f, 34f);
-            Img(padRoot, UiKitArt.Outline1, t.Navy);
+            Img(padRoot, UiKitArt.Round8, new Color(0.95f, 0.96f, 0.98f, 1f));
+            Box(padRoot, "Border", 0f, 0f, 72f, 34f, t.Hair, UiKitArt.Ring8);
             TextMeshProUGUI pad = Text(Fill(padRoot, "Pad"), "—", t.Label, t.Navy, TextAlignmentOptions.Center);
             y += height;
 

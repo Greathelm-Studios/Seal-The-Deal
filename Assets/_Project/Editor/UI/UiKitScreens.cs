@@ -11,7 +11,7 @@ namespace CloseTheDeal.Editor.UI
     /// <summary>Builds TitleScreen, SettingsScreen, ConfirmDialog, SessionPanel, ProblemPanel, InGameMenu, and KitCanvas prefabs.</summary>
     internal static class UiKitScreens
     {
-        internal static GameObject Title, Settings, Confirm, Session, Problem, GameMenu, Canvas;
+        internal static GameObject Title, Join, Settings, Confirm, Session, Problem, GameMenu, Canvas;
 
         const float SillY = 664f;
         const float WindowInset = 112f, WindowTop = 88f, WindowBottom = 36f;
@@ -19,12 +19,55 @@ namespace CloseTheDeal.Editor.UI
         internal static void Build(bool rebuild)
         {
             Title = Ensure(ScreenFolder + "/TitleScreen.prefab", BuildTitle, rebuild);
+            Join = Ensure(ScreenFolder + "/JoinPanel.prefab", UiKitSessionBuilder.BuildJoin, rebuild);
             Settings = Ensure(ScreenFolder + "/SettingsScreen.prefab", UiKitSettingsBuilder.Build, rebuild);
             Confirm = Ensure(ScreenFolder + "/ConfirmDialog.prefab", BuildConfirm, rebuild);
             Session = Ensure(ScreenFolder + "/SessionPanel.prefab", UiKitSessionBuilder.BuildSession, rebuild);
             Problem = Ensure(ScreenFolder + "/ProblemPanel.prefab", UiKitSessionBuilder.BuildProblem, rebuild);
             GameMenu = Ensure(ScreenFolder + "/InGameMenu.prefab", UiKitGameMenuBuilder.Build, rebuild);
             Canvas = Ensure(ScreenFolder + "/KitCanvas.prefab", BuildCanvas, rebuild);
+        }
+
+        [MenuItem("Seal the Deal/UI/Rebuild Join Flow Prefabs")]
+        public static void RebuildJoinFlowPrefabs()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                Debug.LogError("[UI] Stop Play mode first, then rebuild the join flow prefabs.");
+                return;
+            }
+
+            UiTokens tokens = EnsureTokens();
+            UiKitArt.Ensure(tokens);
+            UiKitComponents.Build();
+            string[] managed =
+            {
+                ScreenFolder + "/TitleScreen.prefab",
+                ScreenFolder + "/JoinPanel.prefab",
+                ScreenFolder + "/KitCanvas.prefab"
+            };
+            foreach (string path in managed)
+            {
+                GameObject existing = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (existing != null)
+                    Greybox.GeneratedAssetGuard.MarkGenerated(existing);
+            }
+
+            Title = Ensure(ScreenFolder + "/TitleScreen.prefab", BuildTitle, true);
+            Join = Ensure(ScreenFolder + "/JoinPanel.prefab", UiKitSessionBuilder.BuildJoin, true);
+            Settings = AssetDatabase.LoadAssetAtPath<GameObject>(ScreenFolder + "/SettingsScreen.prefab")
+                ?? Ensure(ScreenFolder + "/SettingsScreen.prefab", UiKitSettingsBuilder.Build, true);
+            Confirm = AssetDatabase.LoadAssetAtPath<GameObject>(ScreenFolder + "/ConfirmDialog.prefab")
+                ?? Ensure(ScreenFolder + "/ConfirmDialog.prefab", BuildConfirm, true);
+            Session = AssetDatabase.LoadAssetAtPath<GameObject>(ScreenFolder + "/SessionPanel.prefab")
+                ?? Ensure(ScreenFolder + "/SessionPanel.prefab", UiKitSessionBuilder.BuildSession, true);
+            Problem = AssetDatabase.LoadAssetAtPath<GameObject>(ScreenFolder + "/ProblemPanel.prefab")
+                ?? Ensure(ScreenFolder + "/ProblemPanel.prefab", UiKitSessionBuilder.BuildProblem, true);
+            GameMenu = AssetDatabase.LoadAssetAtPath<GameObject>(ScreenFolder + "/InGameMenu.prefab")
+                ?? Ensure(ScreenFolder + "/InGameMenu.prefab", UiKitGameMenuBuilder.Build, true);
+            Canvas = Ensure(ScreenFolder + "/KitCanvas.prefab", BuildCanvas, true);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[UI] Rebuilt TitleScreen, JoinPanel, and KitCanvas prefabs.");
         }
 
         /// <summary>
@@ -75,11 +118,13 @@ namespace CloseTheDeal.Editor.UI
             var stack = go.AddComponent<UiScreenStack>();
 
             var title = Instance<TitleScreen>(Title, go.transform, "TitleScreen");
+            var join = Instance<JoinPanel>(Join, go.transform, "JoinPanel");
             var settings = Instance<SettingsScreen>(Settings, go.transform, "SettingsScreen");
             var quit = Instance<UiConfirmDialog>(Confirm, go.transform, "QuitDialog");
             var session = Instance<SessionPanel>(Session, go.transform, "SessionPanel");
             var problem = Instance<ProblemPanel>(Problem, go.transform, "ProblemPanel");
             var gameMenu = Instance<InGameMenuScreen>(GameMenu, go.transform, "InGameMenu");
+            join.gameObject.SetActive(false);
             session.gameObject.SetActive(false);
             problem.gameObject.SetActive(false);
             gameMenu.gameObject.SetActive(false);
@@ -89,6 +134,7 @@ namespace CloseTheDeal.Editor.UI
             title.gameObject.SetActive(false);
             settings.gameObject.SetActive(false);
             quit.gameObject.SetActive(false);
+            Set(title, "_joinPanel", join);
             Set(title, "_settingsScreen", settings);
             Set(title, "_quitDialog", quit);
             Set(settings.GetComponentInChildren<VideoPage>(true), "_dialog", quit);
@@ -98,6 +144,7 @@ namespace CloseTheDeal.Editor.UI
             Set(root, "_tokens", Tokens);
             Set(root, "_stack", stack);
             Set(root, "_title", title);
+            Set(root, "_joinPanel", join);
             Set(root, "_session", session);
             Set(root, "_problem", problem);
             Set(root, "_gameMenu", gameMenu);
@@ -200,10 +247,10 @@ namespace CloseTheDeal.Editor.UI
             foreach (var row in new[] { host, join, settings, quit })
                 AddV3FocusMark(row);
             SetLabel(host, "Host a game");
-            SetLabel(join, "Join on this PC");
+            SetLabel(join, "Join a game");
             SetLabel(settings, "Settings");
             SetLabel(quit, "Quit to desktop");
-            join.Description = "Join a game hosted by another copy of Seal the Deal running on this PC.";
+            join.Description = "Join a friend's lobby, enter a room code, or connect on this PC.";
             settings.Description = "Controls, video, audio and accessibility. Kept on this PC.";
             quit.Description = "Close Seal the Deal. Your settings are already saved.";
 

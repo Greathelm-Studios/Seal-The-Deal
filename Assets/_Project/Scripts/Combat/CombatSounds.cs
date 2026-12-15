@@ -16,7 +16,6 @@ namespace CloseTheDeal.Combat
 
         const float MagazineOutAt = 0.15f;
         const float MagazineInAt = 0.6f;
-        const float ReloadEndAt = 0.85f;
         const int CombatPriority = 64;
 
         static CombatSounds _glassVoice;
@@ -28,6 +27,7 @@ namespace CloseTheDeal.Combat
         float _reloadStart;
         float _reloadSeconds;
         int _reloadStage;
+        bool _playReloadEnd;
 
         void Awake()
         {
@@ -41,7 +41,7 @@ namespace CloseTheDeal.Combat
             _holder.DryFired += OnDryFired;
             _holder.ReloadStarted += OnReloadStarted;
             _holder.ReloadCancelled += StopReload;
-            _holder.ReloadFinished += StopReload;
+            _holder.ReloadFinished += OnReloadFinished;
             _holder.WeaponChanged += OnWeaponChanged;
             _health.Damaged += OnDamaged;
             _health.Died += OnDied;
@@ -57,11 +57,12 @@ namespace CloseTheDeal.Combat
 
         void OnDisable()
         {
+            StopReload();
             _holder.Fired -= OnFired;
             _holder.DryFired -= OnDryFired;
             _holder.ReloadStarted -= OnReloadStarted;
             _holder.ReloadCancelled -= StopReload;
-            _holder.ReloadFinished -= StopReload;
+            _holder.ReloadFinished -= OnReloadFinished;
             _holder.WeaponChanged -= OnWeaponChanged;
             _health.Damaged -= OnDamaged;
             _health.Died -= OnDied;
@@ -117,6 +118,7 @@ namespace CloseTheDeal.Combat
         void OnReloadStarted(float seconds)
         {
             _reloadWeapon = _holder.ActiveWeapon;
+            _playReloadEnd = _reloadWeapon != null && (_reloadWeapon.EmptyReloadRack == null || _holder.ReloadStartedEmpty);
             _reloadStart = Time.time;
             _reloadSeconds = Mathf.Max(0.01f, seconds);
             _reloadStage = 0;
@@ -127,21 +129,38 @@ namespace CloseTheDeal.Combat
             _reloadWeapon = null;
         }
 
+        void OnReloadFinished()
+        {
+            if (_reloadWeapon != null)
+                PlayReloadStages(_reloadSeconds);
+        }
+
         /// <summary>Plays the reload's three stages at their share of the reload time. Idle unless a reload is running.</summary>
         void Update()
         {
             if (_reloadWeapon == null)
                 return;
 
-            float progress = (Time.time - _reloadStart) / _reloadSeconds;
-            Vector3 hands = transform.position + Vector3.up * 1.3f;
-            if (_reloadStage == 0 && progress >= MagazineOutAt)
-                PlayStage(_reloadWeapon.MagazineOutSound, hands);
-            else if (_reloadStage == 1 && progress >= MagazineInAt)
-                PlayStage(_reloadWeapon.MagazineInSound, hands);
-            else if (_reloadStage == 2 && progress >= ReloadEndAt)
+            if (_health.IsIncapacitated)
             {
-                PlayStage(_reloadWeapon.ReloadEndSound, hands);
+                StopReload();
+                return;
+            }
+
+            PlayReloadStages(Time.time - _reloadStart);
+        }
+
+        void PlayReloadStages(float elapsed)
+        {
+            Vector3 hands = transform.position + Vector3.up * 1.3f;
+            if (_reloadStage == 0 && elapsed >= MagazineOutAt * _reloadWeapon.ReloadSeconds)
+                PlayStage(_reloadWeapon.MagazineOutSound, hands);
+            if (_reloadStage == 1 && elapsed >= MagazineInAt * _reloadWeapon.ReloadSeconds)
+                PlayStage(_reloadWeapon.MagazineInSound, hands);
+            if (_reloadStage == 2 && elapsed >= PlayerViewmodel.ReloadSlideReleaseAt * _reloadSeconds)
+            {
+                if (_playReloadEnd)
+                    PlayStage(_reloadWeapon.ReloadEndSound, hands);
                 _reloadWeapon = null;
             }
         }
