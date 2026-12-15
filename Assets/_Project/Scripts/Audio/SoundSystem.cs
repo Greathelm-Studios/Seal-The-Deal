@@ -202,7 +202,7 @@ namespace CloseTheDeal.Audio
                 }
             }
 
-            // Guarantee at least one active AudioListener in scenes like KitOffice or Lane_Title,
+            // Guarantee at least one active AudioListener in scenes like KitOffice,
             // and turn the fallback off immediately whenever a real scene listener exists.
             bool wantFallback = _sceneListener == null;
             bool listenerChanged = _fallbackListener != null && _fallbackListener.enabled != wantFallback;

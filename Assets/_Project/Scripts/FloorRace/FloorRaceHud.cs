@@ -26,7 +26,6 @@ namespace CloseTheDeal.FloorRace
         [SerializeField] GameObject _root;
         [SerializeField] TMP_Text _floorText;
         [SerializeField] TMP_Text _floorCountText;
-        [SerializeField] TMP_Text _roomText;
         [SerializeField] TMP_Text _goalText;
         [SerializeField] CanvasGroup _cashGroup;
         [SerializeField] TMP_Text _cashText;
@@ -62,15 +61,10 @@ namespace CloseTheDeal.FloorRace
         [Tooltip("Seconds the cash line stays on screen after a floor is won.")]
         [Range(1f, 10f)] [SerializeField] float _cashSeconds = 4f;
 
-        [Tooltip("How often the room name under the floor number is refreshed, in seconds. It only changes when the player walks into another room.")]
-        [Range(0.1f, 1f)] [SerializeField] float _roomRefreshSeconds = 0.25f;
-
         Goal _goal = Goal.None;
         int _goalA = -1, _goalB = -1;
         int _shownFloor = -1;
         bool _shownFloorOnce, _floorPunching;
-        string _shownRoom;
-        float _roomAt;
         float _cashUntil;
         RaceStage _titleStage = (RaceStage)255;
         int _titleFloor = -1;
@@ -180,7 +174,6 @@ namespace CloseTheDeal.FloorRace
                 _shownFloorOnce = true;
             }
 
-            RefreshRoom();
             RefreshFirm();
             RefreshGoal(state);
             RefreshTransition(state);
@@ -193,21 +186,6 @@ namespace CloseTheDeal.FloorRace
             PunchFloor();
             if (_cashGroup.alpha > 0f && Time.unscaledTime >= _cashUntil)
                 _cashGroup.alpha = 0f;
-        }
-
-        void RefreshRoom()
-        {
-            if (_roomText == null || Time.unscaledTime < _roomAt)
-                return;
-
-            _roomAt = Time.unscaledTime + _roomRefreshSeconds;
-            PlayerMotor local = PlayerMotor.Local;
-            string room = local != null ? _race.RoomNameAt(local.transform.position) : string.Empty;
-            if (ReferenceEquals(room, _shownRoom))
-                return;
-
-            _shownRoom = room;
-            _roomText.text = room.ToUpperInvariant();
         }
 
         void RefreshGoal(FloorRaceState state)
