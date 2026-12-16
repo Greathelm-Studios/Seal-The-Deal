@@ -56,6 +56,16 @@ namespace CloseTheDeal.Editor.Art
             ["Water_Server"] = new[] { new Label("Label_Water", 0f, 0.765f, 0.175f, 0.16f, 0.08f) },
             ["Lightbox_Wall_Wave"] = new[] { new Label("Lightbox_Wave", 1.8f, 2.1f, 0.06f, 3.48f, 2.88f, LightboxEmission) },
             ["Lightbox_Wall_Logo"] = new[] { new Label("Lightbox_Logo", 1.8f, 2.1f, 0.06f, 3.48f, 2.88f, LightboxEmission) },
+            // Pearl band face at z -0.569, firm-colour field face at -0.563 (stand_signin.py BANNER_Y, FRAME_D, FACE_PROUD).
+            ["Stand_SignIn"] = new[]
+            {
+                new Label("Label_SignIn_Header", 0f, 2.02f, -0.569f, 0.6f, 0.34f),
+                new Label("Label_SignIn_Footer", 0f, 1.28f, -0.563f, 0.6f, 0.16f),
+            },
+            // Print faces: lobby_course.py POST_T / 2, lobby_props.py AID_D / 2 + AID_DOOR_T, lobby_signs.py PLATE_T.
+            ["Poster_Stretching"] = new[] { new Label("Label_Poster_Stretching", 0f, 0.9f, 0.0175f, 1.1f, 1.7f) },
+            ["Cabinet_FirstAid"] = new[] { new Label("Label_FirstAid", 0f, 0.15f, 0.084f, 0.4f, 0.1f) },
+            ["Sign_Notice"] = new[] { new Label("Label_Notice_Badges", 0f, 0f, 0.012f, 0.82f, 0.234f) },
             ["Partition_Glass_4m"] = Glazing("Glazing_4m", 2f, 4f),
             ["Partition_Glass_2m"] = Glazing("Glazing_2m", 1f, 2f),
             ["Partition_Glass_Door_2m"] = Concat(Glazing("Glazing_Jamb", GlazingJamb * 0.5f, GlazingJamb),

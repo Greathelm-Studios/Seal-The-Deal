@@ -121,7 +121,7 @@ namespace CloseTheDeal.Editor.Dev
         }
 
         /// <summary>The player's own body and ragdoll (the hit dummy), made shootable: it takes gun damage, regenerates, dies and respawns like a player.</summary>
-        static GameObject Target(Transform parent, GameObject body, string name, Vector3 feet, Quaternion facing)
+        internal static GameObject Target(Transform parent, GameObject body, string name, Vector3 feet, Quaternion facing)
         {
             var go = (GameObject)PrefabUtility.InstantiatePrefab(body, parent);
             go.name = name;

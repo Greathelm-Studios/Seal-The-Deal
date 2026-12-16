@@ -28,3 +28,57 @@ AERO="Monitor_Flat PC_Tower Keyboard Workstation_Bench Chair_Task Chair_Pod Phon
 Storage_Low Copier Water_Server Umbrella_Stand Vending_Machine Slipper_Cabinet Planter_Box Light_Pendant_Linear
 Column_Graphic Column_Graphic_Tall Door_Leaf Wall_Door_4m Wall_Door_2m"
 bash "$HERE/trim/build_props.sh" "$SKILL" $AERO
+
+# Lobby firm sign-in stand: its own script, plain kit materials (no trim sheet).
+$MDL build "$HERE/stand_signin.py" --out "$HERE/build/Stand_SignIn.blend" > "$HERE/build/Stand_SignIn.build.log"
+if $MDL check --blend "$HERE/build/Stand_SignIn.blend" > "$HERE/build/Stand_SignIn.check.log"; then echo "ok    Stand_SignIn"; else echo "FAIL  Stand_SignIn (build/Stand_SignIn.check.log)"; fi
+$MDL export --blend "$HERE/build/Stand_SignIn.blend" --out "$HERE/export/Stand_SignIn" > /dev/null
+$MDL verify --manifest "$HERE/export/Stand_SignIn/manifest.json" > "$HERE/build/Stand_SignIn.verify.log" || echo "VERIFY FAIL Stand_SignIn"
+
+# Lobby seating and joinery: one script, one piece per PIECE, plain kit materials.
+for p in Sofa_Lounge_2m Sofa_Lounge_Corner Table_Coffee Bench_Fitting Screen_Panel_2m Cabinet_File; do
+  $MDL build "$HERE/lobby_furniture.py" --out "$HERE/build/$p.blend" --set PIECE="$p" > "$HERE/build/$p.build.log"
+  if $MDL check --blend "$HERE/build/$p.blend" > "$HERE/build/$p.check.log"; then echo "ok    $p"; else echo "FAIL  $p (build/$p.check.log)"; fi
+  $MDL export --blend "$HERE/build/$p.blend" --out "$HERE/export/$p" > /dev/null
+  $MDL verify --manifest "$HERE/export/$p/manifest.json" > "$HERE/build/$p.verify.log" || echo "VERIFY FAIL $p"
+done
+
+# Lobby wall and ceiling detail: skirting, pilaster, cornice, coffer.
+for p in Wall_Pilaster_Lobby Wall_Skirting_Lobby_4m Wall_Cornice_Lobby_4m Ceiling_Coffer_4x4; do
+  $MDL build "$HERE/lobby_shell.py" --out "$HERE/build/$p.blend" --set PIECE="$p" > "$HERE/build/$p.build.log"
+  if $MDL check --blend "$HERE/build/$p.blend" > "$HERE/build/$p.check.log"; then echo "ok    $p"; else echo "FAIL  $p (build/$p.check.log)"; fi
+  $MDL export --blend "$HERE/build/$p.blend" --out "$HERE/export/$p" > /dev/null
+  $MDL verify --manifest "$HERE/export/$p/manifest.json" > "$HERE/build/$p.verify.log" || echo "VERIFY FAIL $p"
+done
+
+# Tailor's corner props: suit rack, mirror frame, drawers, fitting plinth.
+for p in Rack_Suits Mirror_Frame Drawers_Tailor Plinth_Fitting; do
+  $MDL build "$HERE/lobby_tailor.py" --out "$HERE/build/$p.blend" --set PIECE="$p" > "$HERE/build/$p.build.log"
+  if $MDL check --blend "$HERE/build/$p.blend" > "$HERE/build/$p.check.log"; then echo "ok    $p"; else echo "FAIL  $p (build/$p.check.log)"; fi
+  $MDL export --blend "$HERE/build/$p.blend" --out "$HERE/export/$p" > /dev/null
+  $MDL verify --manifest "$HERE/export/$p/manifest.json" > "$HERE/build/$p.verify.log" || echo "VERIFY FAIL $p"
+done
+
+# Range-room props and the hall's landmark plinth.
+for p in Lockers_Range Cabinet_FirstAid Backstop_Panel Plinth_Landmark; do
+  $MDL build "$HERE/lobby_props.py" --out "$HERE/build/$p.blend" --set PIECE="$p" > "$HERE/build/$p.build.log"
+  if $MDL check --blend "$HERE/build/$p.blend" > "$HERE/build/$p.check.log"; then echo "ok    $p"; else echo "FAIL  $p (build/$p.check.log)"; fi
+  $MDL export --blend "$HERE/build/$p.blend" --out "$HERE/export/$p" > /dev/null
+  $MDL verify --manifest "$HERE/export/$p/manifest.json" > "$HERE/build/$p.verify.log" || echo "VERIFY FAIL $p"
+done
+
+# Wellness-suite course: the look of the platform, steps, slide bar and poster (the builder keeps the colliders).
+for p in Course_Platform Course_Step_085 Course_Step_070 Course_Step_055 Course_Step_040 Course_Vault Course_SlideBar Poster_Stretching; do
+  $MDL build "$HERE/lobby_course.py" --out "$HERE/build/$p.blend" --set PIECE="$p" > "$HERE/build/$p.build.log"
+  if $MDL check --blend "$HERE/build/$p.blend" > "$HERE/build/$p.check.log"; then echo "ok    $p"; else echo "FAIL  $p (build/$p.check.log)"; fi
+  $MDL export --blend "$HERE/build/$p.blend" --out "$HERE/export/$p" > /dev/null
+  $MDL verify --manifest "$HERE/export/$p/manifest.json" > "$HERE/build/$p.verify.log" || echo "VERIFY FAIL $p"
+done
+
+# Lobby sign bodies: hanging firm sign, rules board, room header plate, directory plate.
+for p in Sign_Hanging_Firm Board_Rules Sign_Room_Header Sign_Directory Sign_Notice; do
+  $MDL build "$HERE/lobby_signs.py" --out "$HERE/build/$p.blend" --set PIECE="$p" > "$HERE/build/$p.build.log"
+  if $MDL check --blend "$HERE/build/$p.blend" > "$HERE/build/$p.check.log"; then echo "ok    $p"; else echo "FAIL  $p (build/$p.check.log)"; fi
+  $MDL export --blend "$HERE/build/$p.blend" --out "$HERE/export/$p" > /dev/null
+  $MDL verify --manifest "$HERE/export/$p/manifest.json" > "$HERE/build/$p.verify.log" || echo "VERIFY FAIL $p"
+done

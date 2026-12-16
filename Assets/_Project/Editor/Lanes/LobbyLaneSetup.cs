@@ -44,8 +44,8 @@ namespace CloseTheDeal.Editor.Lanes
         const float BackWallZ = -BaysZ * Bay + 0.2f;
 
         // Art bible §03 swatches.
-        static readonly Color Paper = Hex(0xF3F4F4), Silver = Hex(0xC9CED3), Navy = Hex(0x111B38), Cobalt = Hex(0x244FB9);
-        static readonly Color Cyan = Hex(0x20D4E6), NearBlack = Hex(0x101116), Ink2 = Hex(0x4A5468), Ink3 = Hex(0x5B6576);
+        internal static readonly Color Paper = Hex(0xF3F4F4), Silver = Hex(0xC9CED3), Navy = Hex(0x111B38), Cobalt = Hex(0x244FB9);
+        internal static readonly Color Cyan = Hex(0x20D4E6), NearBlack = Hex(0x101116), Ink2 = Hex(0x4A5468), Ink3 = Hex(0x5B6576);
 
         internal static void EnsureFolders()
         {
@@ -431,7 +431,7 @@ namespace CloseTheDeal.Editor.Lanes
                 SetLayer(child, layer);
         }
 
-        static Material _paper, _navy, _cobalt, _silver, _glass, _cyan, _plaza;
+        internal static Material _paper, _navy, _cobalt, _silver, _glass, _cyan, _plaza;
 
         /// <summary>Adds the reception room, secretary, sign-in stands, tailor corner, LobbyRoster and Direction C LobbyUI into the open scene at <paramref name="origin"/>.</summary>
         internal static void AddReceptionToOpenScene(Vector3 origin, out Transform[] lobbySpawns)
@@ -487,7 +487,7 @@ namespace CloseTheDeal.Editor.Lanes
             return material;
         }
 
-        static GameObject Kit(Transform parent, string piece, float x, float y, float z, float yaw = 0f)
+        internal static GameObject Kit(Transform parent, string piece, float x, float y, float z, float yaw = 0f)
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{KitPrefabs}/{piece}.prefab");
             if (prefab == null)
@@ -497,14 +497,14 @@ namespace CloseTheDeal.Editor.Lanes
             return go;
         }
 
-        static Transform Group(Transform parent, string name)
+        internal static Transform Group(Transform parent, string name)
         {
             var t = new GameObject(name).transform;
             t.SetParent(parent, false);
             return t;
         }
 
-        static GameObject Box(Transform parent, string name, Vector3 footprint, Vector3 size, Material material, bool solid = true)
+        internal static GameObject Box(Transform parent, string name, Vector3 footprint, Vector3 size, Material material, bool solid = true)
         {
             GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = name;
@@ -518,7 +518,7 @@ namespace CloseTheDeal.Editor.Lanes
             return go;
         }
 
-        static GameObject Cylinder(Transform parent, string name, Vector3 footprint, float diameter, float height, Material material)
+        internal static GameObject Cylinder(Transform parent, string name, Vector3 footprint, float diameter, float height, Material material)
         {
             GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             go.name = name;
@@ -597,7 +597,7 @@ namespace CloseTheDeal.Editor.Lanes
             Kerb(kerbs, new Vector3(36f, 0f, 0f), new Vector3(0.5f, 4f, 60f));
         }
 
-        static void Kerb(Transform parent, Vector3 footprint, Vector3 size)
+        internal static void Kerb(Transform parent, Vector3 footprint, Vector3 size)
         {
             GameObject go = Box(parent, "Kerb", footprint, size, _paper);
             Object.DestroyImmediate(go.GetComponent<Renderer>());
@@ -628,7 +628,7 @@ namespace CloseTheDeal.Editor.Lanes
                 new Vector3(14.3f, 2.55f, BackWallZ + 0.03f), 0.24f, Paper, TextAlignmentOptions.TopLeft, new Vector2(2.8f, 2.2f));
         }
 
-        static TextMeshPro Label(Transform parent, string text, Vector3 centre, float size, Color colour, TextAlignmentOptions align, Vector2 box)
+        internal static TextMeshPro Label(Transform parent, string text, Vector3 centre, float size, Color colour, TextAlignmentOptions align, Vector2 box)
         {
             var go = new GameObject("Text " + text.Split('\n')[0]);
             go.transform.SetParent(parent, false);
@@ -673,8 +673,10 @@ namespace CloseTheDeal.Editor.Lanes
             Box(desk, "Front", new Vector3(0f, 0.005f, 0f), new Vector3(4.2f, 1.09f, 0.7f), _paper);
             Box(desk, "Cobalt band", new Vector3(0f, 0.2f, 0.368f), new Vector3(4.2f, 0.28f, 0.02f), _cobalt, false);
             Box(desk, "Counter", new Vector3(0f, 1.102f, 0f), new Vector3(4.4f, 0.05f, 0.9f), _navy);
-            Box(desk, "Screen", new Vector3(-1.35f, 1.158f, -0.22f), new Vector3(0.55f, 0.36f, 0.04f), _navy, false);
-            Box(desk, "Phone", new Vector3(0.9f, 1.158f, 0.05f), new Vector3(0.22f, 0.07f, 0.18f), _navy, false);
+            // Kit models facing the secretary; the counter already blocks, so they carry no collision of their own.
+            foreach (GameObject item in new[] { Kit(desk, "Monitor_Flat", -1.35f, 1.152f, -0.22f, 180f), Kit(desk, "Phone_Desk", 0.9f, 1.152f, 0.05f, 180f) })
+                foreach (Collider c in item.GetComponentsInChildren<Collider>())
+                    c.enabled = false;
             Label(desk, "Reception", new Vector3(0f, 0.75f, 0.375f), 0.2f, Navy, TextAlignmentOptions.Center, new Vector2(3f, 0.4f));
 
             Transform bell = Group(desk, "Bell");
@@ -721,6 +723,13 @@ namespace CloseTheDeal.Editor.Lanes
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
+        // Stand_SignIn's geometry (ArtSource/Kit/stand_signin.py): the writing top's surface centre and tilt, and the
+        // firm field's face (text sits just in front of it). Keep in step with the model.
+        const float StandWritingTop = 1.042f;
+        const float StandTilt = 15f;
+        const float StandFieldFace = -0.559f;
+        const string StandFont = "Assets/_Project/UI/Fonts/ArchivoSemiExpanded-Medium SDF.asset";
+
         static Material FirmSignMaterial(int firm, Color colour)
         {
             string path = $"{MaterialFolder}/Lobby_Firm{firm}.mat";
@@ -741,23 +750,36 @@ namespace CloseTheDeal.Editor.Lanes
         {
             Transform stand = Group(root, "Sign-in " + rules.FirmName(firm));
             stand.localPosition = at;
-            Color firmColour = rules.FirmColour(firm);
-            Material firmMaterial = FirmSignMaterial(firm, firmColour);
-            Box(stand, "Base", new Vector3(0f, 0.005f, 0f), new Vector3(0.6f, 0.03f, 0.5f), _navy);
-            Box(stand, "Post", new Vector3(0f, 0.04f, 0f), new Vector3(0.12f, 0.96f, 0.12f), _navy);
-            Box(stand, "Desk top", new Vector3(0f, 1.005f, 0f), new Vector3(0.7f, 0.04f, 0.5f), _navy);
-            Transform sheet = Box(stand, "Sheet", new Vector3(0f, 1.052f, 0f), new Vector3(0.3f, 0.005f, 0.4f), _paper, false).transform;
-            Box(stand, "Sign post L", new Vector3(-0.55f, 0.005f, -0.6f), new Vector3(0.05f, 1.32f, 0.05f), _navy);
-            Box(stand, "Sign post R", new Vector3(0.55f, 0.005f, -0.6f), new Vector3(0.05f, 1.32f, 0.05f), _navy);
-            Box(stand, "Sign", new Vector3(0f, 1.32f, -0.6f), new Vector3(1.36f, 1.35f, 0.05f), firmMaterial);
-            Color ink = firmColour.grayscale < 0.5f ? Paper : Navy; // Light type on a dark sign, dark type on a light one.
-            // A long firm name wraps and shrinks to stay on the sign rather than running off its edge.
-            TextMeshPro title = Label(stand, rules.FirmName(firm), new Vector3(0f, 2.22f, -0.57f), 0.30f, ink, TextAlignmentOptions.Center, new Vector2(1.24f, 0.55f));
+            Material firmMaterial = FirmSignMaterial(firm, rules.FirmColour(firm));
+
+            // The modelled stand (ArtSource/Kit/stand_signin.py): its Accent_Cobalt faces are the firm colour.
+            GameObject model = Kit(stand, "Stand_SignIn", 0f, 0f, 0f);
+            foreach (MeshRenderer r in model.GetComponentsInChildren<MeshRenderer>())
+            {
+                Material[] mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++)
+                    if (mats[i] == _cobalt)
+                        mats[i] = firmMaterial;
+                r.sharedMaterials = mats;
+            }
+            KitSigns.Decorate(model, "Stand_SignIn");   // the bilingual header and the sign-in line
+
+            // The sheet lies on the sloped writing top, so its slide follows the slope.
+            Transform slope = Group(stand, "Writing slope");
+            slope.SetLocalPositionAndRotation(new Vector3(0f, StandWritingTop, 0f), Quaternion.Euler(StandTilt, 0f, 0f));
+            Transform sheet = Box(slope, "Sheet", Vector3.zero, new Vector3(0.22f, 0.004f, 0.3f), _paper, false).transform;
+
+            // The firm name is live text so it follows LobbyRules; it shrinks to fit a long name.
+            TextMeshPro title = Label(stand, rules.FirmName(firm).ToUpperInvariant(), new Vector3(0f, 1.56f, StandFieldFace), 0.15f, Paper,
+                TextAlignmentOptions.Center, new Vector2(0.6f, 0.32f));
+            var font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(StandFont);
+            if (font != null)
+                title.font = font;
             title.textWrappingMode = TextWrappingModes.Normal;
             title.enableAutoSizing = true;
-            title.fontSizeMin = 1.5f;
-            title.fontSizeMax = 3.0f;
-            Label(stand, "Sign in here", new Vector3(0f, 1.66f, -0.57f), 0.13f, ink, TextAlignmentOptions.Center, new Vector2(1.24f, 0.3f));
+            title.fontSizeMin = 0.6f;
+            title.fontSizeMax = 1.5f;
+            title.characterSpacing = 4f;
 
             var signIn = stand.gameObject.AddComponent<FirmSignIn>();
             var so = new SerializedObject(signIn);

@@ -527,10 +527,201 @@ def notes():
     return [notice(*n) for n in NOTICES] + [sticky(*s) for s in STICKIES]
 
 
+# ---------------------------------------------------------------- firm sign-in stand (2026-12-16)
+# Both firms' stands share these two; the firm name itself is live text placed by LobbyLaneSetup.Stand.
+# Sizes are the quads on Stand_SignIn (KitSigns.cs Labels; keep the two in step).
+SIGNIN_HEADER = (0.6, 0.34)     # metres: the pearl band above the firm field
+SIGNIN_FOOTER = (0.6, 0.16)     # metres: the two sign-in lines on the firm field
+
+
+def signin_header():
+    """AONAGI ring with its hanko dot, then 法律事務所 and FIRM SIGN-IN: the building's own sign frame."""
+    import math
+    img, den = canvas(*SIGNIN_HEADER)
+    d = ImageDraw.Draw(img)
+    W, H = img.size
+    cx, cy, r, t = W // 2, lpx(0.075, den), lpx(0.045, den), lpx(0.009, den)
+    d.arc((cx - r, cy - r, cx + r, cy + r), start=60, end=360 + 10, fill=AQUA, width=t)
+    a = math.radians(35)
+    dr = lpx(0.009, den)
+    dx, dy = cx + r * 0.93 * math.cos(a), cy + r * 0.93 * math.sin(a)
+    d.ellipse((dx - dr, dy - dr, dx + dr, dy + dr), fill=SEAL)
+    fj = fitted(JAPANESE, 0.07, den, 800, '法律事務所', W - lpx(0.06, den))
+    d.text((cx, lpx(0.235, den)), '法律事務所', font=fj, fill=NAVY, anchor='ms')
+    fe = fitted(LATIN, 0.026, den)
+    body = 'FIRM SIGN-IN'
+    gap = lpx(0.026 * TRACKING, den)
+    width = sum(fe.getlength(ch) for ch in body) + gap * (len(body) - 1)
+    x = cx - width / 2
+    for ch in body:
+        d.text((x, lpx(0.295, den)), ch, font=fe, fill=COBALT, anchor='ls')
+        x += fe.getlength(ch) + gap
+    return save_label(img, 'Label_SignIn_Header')
+
+
+def signin_footer():
+    """記帳はこちら over SIGN IN HERE, in white, for the firm-colour field under the firm name."""
+    img, den = canvas(*SIGNIN_FOOTER)
+    d = ImageDraw.Draw(img)
+    W = img.width
+    fj = fitted(JAPANESE, 0.045, den, 700)
+    d.text((W // 2, lpx(0.065, den)), '記帳はこちら', font=fj, fill=WHITE, anchor='ms')
+    fe = fitted(LATIN, 0.024, den)
+    en, gap = 'SIGN IN HERE', lpx(0.024 * TRACKING, den)
+    x = (W - (sum(fe.getlength(ch) for ch in en) + gap * (len(en) - 1))) / 2
+    for ch in en:
+        d.text((x, lpx(0.125, den)), ch, font=fe, fill=WHITE, anchor='ls')
+        x += fe.getlength(ch) + gap
+    return save_label(img, 'Label_SignIn_Footer')
+
+
+# ---------------------------------------------------------------- lobby back rooms (2026-12-16)
+# Printed faces for Poster_Stretching, Cabinet_FirstAid and Sign_Notice (KitSigns.cs Labels; keep the sizes in step).
+POSTER = (1.1, 1.7)             # metres: the print inside the poster's frame
+POSTER_PX_PER_M = 640           # WHY lower than the small labels: the print is read from 2 m or more
+AID_PLATE = (0.4, 0.1)          # metres: the name strip on the first aid cabinet's door
+NOTICE = (0.84, 0.24)           # metres: the face of the small wall notice
+LIMB = 0.024                    # metres: pictogram limb thickness
+HEAD = 0.036                    # metres: pictogram head radius
+
+# Pictogram joints on a 1 x 1 tile, x right and y up: head centre, then limbs as joint chains.
+POSES = [
+    ('両腕を上に', 'REACH UP', (0.5, 0.75),
+     [[(0.5, 0.66), (0.5, 0.40)], [(0.5, 0.40), (0.45, 0.23), (0.43, 0.06)], [(0.5, 0.40), (0.55, 0.23), (0.57, 0.06)],
+      [(0.5, 0.64), (0.37, 0.77), (0.43, 0.95)], [(0.5, 0.64), (0.63, 0.77), (0.57, 0.95)]]),
+    ('体側をのばす', 'SIDE BEND', (0.65, 0.73),
+     [[(0.59, 0.64), (0.5, 0.40)], [(0.5, 0.40), (0.45, 0.23), (0.43, 0.06)], [(0.5, 0.40), (0.55, 0.23), (0.57, 0.06)],
+      [(0.59, 0.64), (0.60, 0.85), (0.79, 0.89)], [(0.59, 0.64), (0.68, 0.52), (0.56, 0.44)]]),
+    ('前屈', 'FORWARD FOLD', (0.69, 0.29),
+     [[(0.62, 0.38), (0.40, 0.50)], [(0.40, 0.50), (0.39, 0.28), (0.38, 0.06)], [(0.40, 0.50), (0.45, 0.28), (0.46, 0.06)],
+      [(0.61, 0.39), (0.60, 0.22), (0.55, 0.08)]]),
+    ('ふみこみ', 'LUNGE', (0.48, 0.76),
+     [[(0.48, 0.67), (0.48, 0.38)], [(0.48, 0.38), (0.70, 0.30), (0.70, 0.06)], [(0.48, 0.38), (0.30, 0.21), (0.12, 0.07)],
+      [(0.48, 0.65), (0.60, 0.53), (0.51, 0.42)], [(0.48, 0.65), (0.36, 0.53), (0.45, 0.42)]]),
+]
+
+
+def tracked(d, x, y, body, f, fill, gap, anchor='l'):
+    """Text with extra letter spacing; anchor 'l' starts at x, 'm' centres on it, 'r' ends at it."""
+    width = sum(f.getlength(ch) for ch in body) + gap * (len(body) - 1)
+    x -= {'l': 0, 'm': width / 2, 'r': width}[anchor]
+    for ch in body:
+        d.text((x, y), ch, font=f, fill=fill, anchor='ls')
+        x += f.getlength(ch) + gap
+
+
+def pictogram(d, den, x0, y0, size, head, limbs, ink):
+    """A round-jointed figure inside the square tile whose top-left is (x0, y0) and side is `size` pixels."""
+    def at(p):
+        return x0 + p[0] * size, y0 + (1 - p[1]) * size
+    w = lpx(LIMB, den)
+    for chain in limbs:
+        pts = [at(p) for p in chain]
+        d.line(pts, fill=ink, width=w, joint='curve')
+        for px_, py_ in pts:
+            d.ellipse((px_ - w / 2, py_ - w / 2, px_ + w / 2, py_ + w / 2), fill=ink)
+    hx, hy = at(head)
+    r = lpx(HEAD, den)
+    d.ellipse((hx - r, hy - r, hx + r, hy + r), fill=ink)
+
+
+def poster_stretching():
+    """The wellness suite's wall print: a cobalt head, four numbered stretches as pictograms, a wave foot."""
+    import math
+    img, den = canvas(*POSTER, POSTER_PX_PER_M)
+    W, H = img.size
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 0, W, H), fill=WHITE + (255,))
+    head_h = lpx(0.36, den)
+    img.paste(gradient((W, head_h), COBALT, COBALT_DEEP), (0, 0))
+    m = lpx(0.07, den)
+    d.text((m, lpx(0.2, den)), 'ストレッチ', font=fitted(JAPANESE, 0.12, den, 800), fill=WHITE, anchor='ls')
+    tracked(d, m, lpx(0.3, den), 'STRETCH BEFORE THE DRILL', fitted(LATIN, 0.026, den), AQUA_LIGHT, lpx(0.026 * TRACKING, den))
+    cx, cy, r, t = W - lpx(0.17, den), lpx(0.18, den), lpx(0.085, den), lpx(0.016, den)
+    d.arc((cx - r, cy - r, cx + r, cy + r), start=60, end=370, fill=AQUA_LIGHT, width=t)
+    a = math.radians(35)
+    dr = lpx(0.016, den)
+    d.ellipse((cx + r * 0.93 * math.cos(a) - dr, cy + r * 0.93 * math.sin(a) - dr,
+               cx + r * 0.93 * math.cos(a) + dr, cy + r * 0.93 * math.sin(a) + dr), fill=SEAL)
+
+    gap, top, foot = lpx(0.04, den), head_h + lpx(0.06, den), lpx(0.2, den)
+    tile_w = (W - 2 * m - gap) // 2
+    tile_h = (H - top - foot - gap) // 2
+    cap_h = lpx(0.15, den)
+    fj, fe, fn = fitted(JAPANESE, 0.045, den, 700), fitted(LATIN, 0.02, den), fitted(LATIN, 0.036, den)
+    for i, (ja, en, head, limbs) in enumerate(POSES):
+        x = m + (i % 2) * (tile_w + gap)
+        y = top + (i // 2) * (tile_h + gap)
+        d.rounded_rectangle((x, y, x + tile_w, y + tile_h), radius=lpx(0.03, den), fill=(0xE9, 0xF6, 0xF8, 255))
+        side = min(tile_w, tile_h - cap_h) - lpx(0.06, den)
+        fx, fy = x + (tile_w - side) // 2, y + lpx(0.03, den)
+        d.ellipse((fx + side * 0.18, fy + side * 0.9, fx + side * 0.82, fy + side * 0.99), fill=AQUA_LIGHT)
+        pictogram(d, den, fx + side * 0.1, fy + side * 0.17, side * 0.8, head, limbs, NAVY)
+        br = lpx(0.036, den)
+        bx, by = x + lpx(0.065, den), y + lpx(0.065, den)
+        d.ellipse((bx - br, by - br, bx + br, by + br), fill=COBALT)
+        d.text((bx, by), str(i + 1), font=fn, fill=WHITE, anchor='mm')
+        d.text((x + lpx(0.035, den), y + tile_h - lpx(0.075, den)), ja, font=fj, fill=NAVY, anchor='ls')
+        tracked(d, x + lpx(0.035, den), y + tile_h - lpx(0.035, den), en, fe, COBALT, lpx(0.02 * TRACKING, den))
+        pw, ph = lpx(0.15, den), lpx(0.05, den)
+        d.rounded_rectangle((x + tile_w - pw - lpx(0.03, den), y + lpx(0.04, den), x + tile_w - lpx(0.03, den), y + lpx(0.04, den) + ph), radius=ph // 2, fill=WHITE)
+        tracked(d, x + tile_w - lpx(0.03, den) - pw // 2, y + lpx(0.04, den) + ph // 2 + lpx(0.008, den), '10 SEC', fe, COBALT, lpx(0.02 * TRACKING, den), 'm')
+    d.rectangle((m, H - foot + lpx(0.03, den), W - m, H - foot + lpx(0.034, den)), fill=COBALT)
+    tracked(d, m, H - lpx(0.105, den), 'AONAGI WELLNESS  /  R-02', fitted(LATIN, 0.022, den), NAVY, lpx(0.022 * TRACKING, den))
+    d.text((m, H - lpx(0.05, den)), '避難訓練の前に、各10秒ずつ。', font=fitted(JAPANESE, 0.028, den, 600), fill=NAVY, anchor='ls')
+    return save_label(img, 'Label_Poster_Stretching')
+
+
+def aid_plate():
+    """救急箱 and FIRST AID on one line, for the strip under the cross on the cabinet door."""
+    img, den = canvas(*AID_PLATE)
+    d = ImageDraw.Draw(img)
+    W, H = img.size
+    fj, fe = fitted(JAPANESE, 0.045, den, 800), fitted(LATIN, 0.017, den)
+    d.text((0, H // 2), '救急箱', font=fj, fill=NAVY, anchor='lm')
+    tracked(d, W, H // 2 + lpx(0.009, den), 'FIRST AID', fe, COBALT, lpx(0.017 * TRACKING, den), 'r')
+    return save_label(img, 'Label_FirstAid')
+
+
+def notice_badges():
+    """入館証 notice: a cobalt tab with a badge mark, then the rule in both languages."""
+    img, den = canvas(*NOTICE)
+    d = ImageDraw.Draw(img)
+    W, H = img.size
+    tab = lpx(0.24, den)
+    d.rectangle((0, 0, tab, H), fill=COBALT + (255,))
+    bw, bh = lpx(0.1, den), lpx(0.13, den)
+    bx, by = (tab - bw) // 2, (H - bh) // 2 + lpx(0.012, den)
+    d.line(((tab // 2 - lpx(0.03, den), 0), (tab // 2, by), (tab // 2 + lpx(0.03, den), 0)), fill=AQUA_LIGHT, width=lpx(0.008, den))
+    d.rounded_rectangle((bx, by, bx + bw, by + bh), radius=lpx(0.012, den), fill=WHITE)
+    hr = lpx(0.02, den)
+    d.ellipse((tab // 2 - hr, by + lpx(0.022, den), tab // 2 + hr, by + lpx(0.022, den) + 2 * hr), fill=COBALT)
+    d.rounded_rectangle((bx + lpx(0.02, den), by + lpx(0.078, den), bx + bw - lpx(0.02, den), by + lpx(0.092, den)), radius=lpx(0.004, den), fill=AQUA)
+    d.rounded_rectangle((bx + lpx(0.02, den), by + lpx(0.102, den), bx + bw - lpx(0.036, den), by + lpx(0.112, den)), radius=lpx(0.004, den), fill=AQUA_LIGHT)
+    x = tab + lpx(0.04, den)
+    d.text((x, lpx(0.105, den)), '入館証を着用', font=fitted(JAPANESE, 0.062, den, 800, '入館証を着用', W - x - lpx(0.03, den)), fill=NAVY, anchor='ls')
+    d.rectangle((x, lpx(0.132, den), W - lpx(0.04, den), lpx(0.135, den)), fill=AQUA)
+    tracked(d, x, lpx(0.19, den), 'VISITOR BADGES REQUIRED', fitted(LATIN, 0.021, den, None, 'VISITOR BADGES REQUIRED', W - x - lpx(0.16, den)), COBALT, lpx(0.021 * TRACKING, den))
+    return save_label(img, 'Label_Notice_Badges')
+
+
+def lobby_rooms():
+    return [poster_stretching(), aid_plate(), notice_badges()]
+
+
 if __name__ == '__main__':
+    import sys
+    if sys.argv[1:] == ['lobby']:    # only the lobby back rooms' prints
+        lobby_rooms()
+        print('wrote Label_Poster_Stretching.png, Label_FirstAid.png and Label_Notice_Badges.png')
+        raise SystemExit
+    if sys.argv[1:] == ['signin']:   # only the stand's labels; leaves every other texture as it is
+        signin_header(); signin_footer()
+        print('wrote Label_SignIn_Header.png and Label_SignIn_Footer.png')
+        raise SystemExit
     signs = [zone_sign(k) for k in ZONES]
     spec_sheet(signs)
-    label_sheet(labels() + [lightbox_wave(), lightbox_logo()])
+    label_sheet(labels() + [lightbox_wave(), lightbox_logo(), signin_header(), signin_footer()] + lobby_rooms())
     label_sheet_notes = notes()
     note_sheet = Image.new('RGB', (sum(i.width for i in label_sheet_notes) + 20 * (len(label_sheet_notes) + 1),
                                    max(i.height for i in label_sheet_notes) + 40), (0x9A, 0xA6, 0xB4))

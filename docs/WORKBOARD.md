@@ -21,4 +21,5 @@ Anything that threatens 7 Oct or 29 Oct, scope creep, or a change to netcode aut
 | Alex / Codex | Twin-lift atrium design and spatial study | Alex_Env | None | 2026-12-16 |
 | Alex / Codex | Animated STDMC eye cards | Alex_Env | STDMC_Toon.prefab | 2026-11-12 |
 | Harvey / Claude Code | Player hit flinch (PlayerHits) and blood splats | harvey-netcode | Player.prefab (one added component, one assigned profile) | 2026-11-15 |
+| Alex / Claude Code | Lobby scene (reception, range, movement course) | Alex_Env | Scenes/Game/Lobby.unity | 2026-11-23 |
 | Alex / Claude Code | KitOffice dressing: office-joke notices, posters, more plants | Alex_Env | KitOffice.unity | 2026-11-22 |

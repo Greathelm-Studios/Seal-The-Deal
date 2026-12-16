@@ -55,10 +55,19 @@ namespace CloseTheDeal.Editor.Art
             "Wall_Door_2m", "Partition_Glass_Door_2m", "Stair_Straight_Half_2m",
             "PC_Tower",
             "Lift_Shaft_Wall_4m_Solid", "Lift_Cap_4x4",
+            "Stand_SignIn",
+            "Sofa_Lounge_2m", "Sofa_Lounge_Corner", "Table_Coffee", "Bench_Fitting", "Screen_Panel_2m",
+            "Wall_Pilaster_Lobby", "Wall_Skirting_Lobby_4m", "Wall_Cornice_Lobby_4m", "Ceiling_Coffer_4x4",
+            "Rack_Suits", "Mirror_Frame", "Drawers_Tailor", "Plinth_Fitting",
+            "Lockers_Range", "Cabinet_FirstAid", "Backstop_Panel", "Plinth_Landmark",
+            "Course_Platform", "Course_Step_085", "Course_Step_070", "Course_Step_055", "Course_Step_040", "Course_Vault", "Course_SlideBar", "Poster_Stretching",
+            "Cabinet_File", "Sign_Notice", "Sign_Hanging_Firm", "Board_Rules", "Sign_Room_Header", "Sign_Directory",
         };
 
         static readonly HashSet<string> VisualOnly = new HashSet<string>
         {
+            "Wall_Pilaster_Lobby", "Wall_Skirting_Lobby_4m", "Wall_Cornice_Lobby_4m", "Ceiling_Coffer_4x4", "Rack_Suits", "Plinth_Fitting", "Cabinet_FirstAid", "Cabinet_File", "Sign_Notice", "Sign_Hanging_Firm", "Sign_Room_Header", "Sign_Directory",
+            "Course_Platform", "Course_Step_085", "Course_Step_070", "Course_Step_055", "Course_Step_040", "Course_Vault", "Course_SlideBar", "Poster_Stretching",
             "Stair_Steps", "Ceiling_LightStrip", "Sign_Zone_L", "Sign_Zone_R", "Sign_Zone_C", "Sign_Zone_H", "Sign_Zone_A",
             "Light_Pendant_Linear", "Carpet_Overlay_4x4", "Ceiling_Grid_4x4",
             "Logo_Aonagi", "Sign_LED_Reception", "Ceiling_Beams_4x4", "Ribbon_Floor_16m", "Ribbon_Ceiling_16m",

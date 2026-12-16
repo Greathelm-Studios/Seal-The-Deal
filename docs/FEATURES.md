@@ -55,7 +55,7 @@ Master index of every gameplay, networking, UI, art, and tooling feature in **Se
 
 | Feature | Scope | Status | Verification | Doc | Code | Open Gaps / Decisions |
 |---|---|---|---|---|---|---|
-| Reception lobby, firm sign-in, ready board, host kick | v1 | Current | Compiled; lane checked | [LOBBY.md](systems/LOBBY.md) | `Scripts/Lobby/` | Needs live Steam lobby soak test |
+| Reception lobby, firm sign-in, ready board, host kick | v1 | Current | Compiled; lane checked | [LOBBY.md](systems/LOBBY.md) | `Scripts/Lobby/` | Needs live Steam lobby soak test. `Lobby.unity` rebuilt as the 48 x 32 m atrium on 2026-12-16: rendered, not played |
 | Fitting room and 8-byte synced outfits | v1 | Current | Compiled; lane checked | [CUSTOMISATION.md](systems/CUSTOMISATION.md) | `Scripts/Customisation/` | Confirm unlock thresholds and cosmetic catalogue |
 | Match records, death card, and background profile saves | v1 | Current | Compiled; lane checked | [RECORDS.md](systems/RECORDS.md), [PROFILE.md](systems/PROFILE.md) | `Scripts/Records/`, `Scripts/Profile/` | Verify background file flush on quit |
 | Teammate nameplates | v1 | Current | Compiled; lane checked before the tower mode was removed | [NAMEPLATES.md](systems/NAMEPLATES.md) | `Scripts/Nameplates/` | Marked-raider tags are off (no home building in the floor race) |
