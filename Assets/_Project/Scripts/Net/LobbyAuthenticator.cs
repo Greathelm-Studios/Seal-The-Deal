@@ -25,6 +25,7 @@ namespace CloseTheDeal.Net
     {
         public string Version;
         public string HostToken;
+        public ulong PartyHash;
     }
 
     /// <summary>Sent by the host back to a connecting client with the authentication outcome and host version on mismatch.</summary>
@@ -62,11 +63,16 @@ namespace CloseTheDeal.Net
         }
 
         readonly List<PendingAuth> _pendingAuth = new();
+        readonly Dictionary<int, ulong> _clientPartyHashes = new();
         SteamLobby _lobby;
         string _hostToken = string.Empty;
 
         /// <summary>Binds the active SteamLobby so the host can check local test mode and Steam lobby membership.</summary>
         public void Bind(SteamLobby lobby) => _lobby = lobby;
+
+        /// <summary>Reads the authenticated party hash for a connected client (0 when solo or local).</summary>
+        public bool TryGetPartyHash(int clientId, out ulong partyHash) =>
+            _clientPartyHashes.TryGetValue(clientId, out partyHash);
 
         public override void InitializeOnce(NetworkManager networkManager)
         {
@@ -101,6 +107,7 @@ namespace CloseTheDeal.Net
             }
 
             _pendingAuth.Clear();
+            _clientPartyHashes.Clear();
             _hostToken = string.Empty;
         }
 
@@ -129,6 +136,7 @@ namespace CloseTheDeal.Net
 
             if (connection.IsLocalClient)
             {
+                _clientPartyHashes[connection.ClientId] = SteamPartyService.Instance != null ? SteamPartyService.Instance.PartyHash : 0UL;
                 Accept(connection);
                 return;
             }
@@ -152,18 +160,24 @@ namespace CloseTheDeal.Net
             {
                 _hostToken = GenerateHostToken();
                 _pendingAuth.Clear();
+                _clientPartyHashes.Clear();
             }
             else if (args.ConnectionState == LocalConnectionState.Stopped && !NetworkManager.IsServerStarted)
             {
                 _hostToken = string.Empty;
                 _pendingAuth.Clear();
+                _clientPartyHashes.Clear();
             }
         }
 
         void OnRemoteConnectionState(NetworkConnection conn, RemoteConnectionStateArgs args)
         {
             if (args.ConnectionState == RemoteConnectionState.Stopped)
+            {
                 RemovePending(conn);
+                if (conn != null)
+                    _clientPartyHashes.Remove(conn.ClientId);
+            }
         }
 
         void OnClientConnectionState(ClientConnectionStateArgs args)
@@ -175,7 +189,8 @@ namespace CloseTheDeal.Net
             var request = new AuthRequestBroadcast
             {
                 Version = SteamLobby.GameVersion,
-                HostToken = NetworkManager.IsServerStarted ? _hostToken : string.Empty
+                HostToken = NetworkManager.IsServerStarted ? _hostToken : string.Empty,
+                PartyHash = SteamPartyService.Instance != null ? SteamPartyService.Instance.PartyHash : 0UL
             };
             NetworkManager.ClientManager.Broadcast(request);
         }
@@ -195,6 +210,7 @@ namespace CloseTheDeal.Net
 
             if (conn.IsLocalClient || (!string.IsNullOrEmpty(_hostToken) && string.Equals(msg.HostToken, _hostToken, StringComparison.Ordinal)))
             {
+                _clientPartyHashes[conn.ClientId] = msg.PartyHash;
                 Accept(conn);
                 return;
             }
@@ -215,6 +231,7 @@ namespace CloseTheDeal.Net
                 }
             }
 
+            _clientPartyHashes[conn.ClientId] = msg.PartyHash;
             Accept(conn);
         }
 

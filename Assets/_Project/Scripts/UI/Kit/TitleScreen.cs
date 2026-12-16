@@ -197,10 +197,10 @@ namespace CloseTheDeal.UI
             bool ready = _lobby.Ready;
             bool local = _lobby.LocalMode;
             _host.interactable = ready;
+            if (_host.Fx.Label != null)
+                _host.Fx.Label.text = "Play";
             _host.RefusalReason = HostRefusal;
-            _host.Description = local
-                ? "Host a game on this PC. Start a second copy and choose Join a game."
-                : "Open a lobby on Steam. Friends join via Steam, your friend list, or the 6-character room code (up to " + _lobby.MaxPlayers + " players).";
+            _host.Description = "Open your party lobby to invite friends, queue for Matchmaking, or start a Custom Match.";
             _joinLocal.gameObject.SetActive(true);
             _joinLocal.interactable = ready;
             if (_joinLocal.Fx.Label != null)
@@ -301,7 +301,13 @@ namespace CloseTheDeal.UI
             _status.Set(reason, UiStatusKind.Refusal);
         }
 
-        void OnHost() => _lobby.Host();
+        void OnHost()
+        {
+            if (SteamPartyService.Instance != null)
+                SteamPartyService.Instance.EnterOrCreateParty();
+            else if (_lobby != null)
+                _lobby.Host();
+        }
 
         void OnJoinLocal()
         {

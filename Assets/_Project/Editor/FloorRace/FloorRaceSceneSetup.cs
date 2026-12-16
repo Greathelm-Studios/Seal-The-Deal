@@ -7,6 +7,7 @@ using CloseTheDeal.Editor.UI;
 using CloseTheDeal.FloorRace;
 using CloseTheDeal.Integration;
 using CloseTheDeal.MatchMode;
+using CloseTheDeal.Net;
 using CloseTheDeal.UI;
 using FishNet.Object;
 using UnityEditor;
@@ -22,6 +23,7 @@ namespace CloseTheDeal.Editor.FloorRace
     {
         public const string ScenePath = "Assets/_Project/Scenes/FloorRace.unity";
         const string RaceProfilePath = FloorLayoutPreview.ProfileFolder + "/FloorRace.asset";
+        const string MatchmakingProfilePath = "Assets/_Project/Profiles/Net/MatchmakingProfile.asset";
         const string ItemFolder = "Assets/_Project/Prefabs/Items/";
         const string PropFolder = "Assets/_Project/Prefabs/Props/";
         const string GunMapPath = "Assets/_Project/Profiles/Integration/GunPickupMap.asset";
@@ -78,6 +80,7 @@ namespace CloseTheDeal.Editor.FloorRace
             var problems = new List<string>();
             FloorRaceProfile profile = EnsureRaceProfile(problems);
             string profilePath = AssetDatabase.GetAssetPath(profile);
+            EnsureMatchmakingProfile();
 
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             AddCamera();
@@ -87,7 +90,8 @@ namespace CloseTheDeal.Editor.FloorRace
             UiKitSetup.BuildAssets(true);
 
             LobbyLaneSetup.AddReceptionToOpenScene(new Vector3(-80f, 0f, 0f), out Transform[] lobbySpawns);
-            GameModeLaneSetup.AddMatch();
+            MatchDirector match = GameModeLaneSetup.AddMatch();
+            EnsureMatchmakingSession(match);
             AddStartingLoadout(problems);
             // Health, ammo and hit marks; it leaves the pistol-only loadout above alone.
             ShootingLaneSetup.AddToOpenSceneWithOfficeHud();
@@ -124,6 +128,28 @@ namespace CloseTheDeal.Editor.FloorRace
                 var tokens = AssetDatabase.LoadAssetAtPath<UiTokens>("Assets/_Project/UI/Tokens/UiTokens.asset");
                 UiKitSetup.StyleReadoutPlate(plate, tokens);
             }
+        }
+
+        static MatchmakingProfile EnsureMatchmakingProfile()
+        {
+            var existing = AssetDatabase.LoadAssetAtPath<MatchmakingProfile>(MatchmakingProfilePath);
+            if (existing != null)
+                return existing;
+
+            if (!AssetDatabase.IsValidFolder("Assets/_Project/Profiles/Net"))
+                AssetDatabase.CreateFolder("Assets/_Project/Profiles", "Net");
+            var asset = ScriptableObject.CreateInstance<MatchmakingProfile>();
+            AssetDatabase.CreateAsset(asset, MatchmakingProfilePath);
+            GeneratedAssetGuard.MarkGenerated(asset);
+            EditorUtility.SetDirty(asset);
+            AssetDatabase.SaveAssetIfDirty(asset);
+            return asset;
+        }
+
+        static void EnsureMatchmakingSession(MatchDirector match)
+        {
+            if (match != null && match.GetComponent<MatchmakingSession>() == null)
+                match.gameObject.AddComponent<MatchmakingSession>();
         }
 
         static FloorRaceProfile EnsureRaceProfile(List<string> problems)

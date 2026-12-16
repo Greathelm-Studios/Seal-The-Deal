@@ -1,10 +1,11 @@
 # UI Kit
 
-**Status:** Current (wide pass slices 1-3: edge marker, device key hints, live-sky title, settings fixes, hosting / joining / problem panels; partial client-side verification) · **Last updated:** 2026-11-28
+**Status:** Current (wide pass slices 1-3 + CoD-style `PartyLobbyScreen`; partial client-side verification) · **Last updated:** 2026-12-16
 
 ## What the player sees
 
-The game opens on the title: a slim white window frame with depth (20 px mullion and transom faces at 1080p with a 4 px silver reveal or shadow, lit edges, a black-edged sill) over lane 8's live sky (the game's own sky, its traced clouds and the towers; a flat gradient where a scene has no sky material), sun falling through it in two hard slabs across the paper below, behind the text. Low on paper: **SEAL THE DEAL**, the status and connection lines, the focused button's explanation, the keys row (Enter / A select, Esc / B back, arrows / stick move), a microtype strip, the build line, barcode and corner ticks, and the menu: **Host game**, **Join on this PC** (local test mode only), **Settings**, **Quit to desktop**.
+The game opens on the title: a slim white window frame with depth (20 px mullion and transom faces at 1080p with a 4 px silver reveal or shadow, lit edges, a black-edged sill) over lane 8's live sky (the game's own sky, its traced clouds and the towers; a flat gradient where a scene has no sky material), sun falling through it in two hard slabs across the paper below, behind the text. Low on paper: **SEAL THE DEAL**, the status and connection lines, the focused button's explanation, the keys row (Enter / A select, Esc / B back, arrows / stick move), a microtype strip, the build line, barcode and corner ticks, and the menu: **Play** (opens the **Party Lobby**), **Join a game**, **Settings**, **Quit to desktop**.
+The **Party Lobby** (`PartyLobbyScreen`, built by `UiKitPartyBuilder`) sits over the title's live sky with actions on the left (**Find Match**, **Custom Match**, **Invite Friends**, **Leave Party**, plus queue status / **Cancel** / local **Start now**) and an 8-seat party roster (or 4v4 firm staging roster during matchmaking) on the right; see [MATCHMAKING.md](MATCHMAKING.md).
 Every control answers: hovering lifts it and closes its corner brackets, pressing stamps it down, letting go confirms with a small cyan tick, and each of those asks for a sound.
 Keys and the pad show a focus ring with snapped brackets and a chevron that glide to the next control; with the mouse those marks stay hidden.
 A greyed-out control says why when pressed (amber plate, a shake, the reason in the status line).

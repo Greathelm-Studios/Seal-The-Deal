@@ -135,7 +135,12 @@ namespace CloseTheDeal.Integration
 
             _returnAt = -1f;
             if (IsHost && _match.Phase == MatchPhase.Ended)
-                ServerBackToLobby();
+            {
+                if (MatchmakingSession.Instance != null && MatchmakingSession.Instance.IsMatchmakingActive)
+                    MatchmakingSession.Instance.ServerReturnPlayersToParty();
+                else
+                    ServerBackToLobby();
+            }
         }
 
         /// <summary>Host only. Everyone back in the lobby with empty hands, the desk open and every ready cleared.</summary>
@@ -176,6 +181,9 @@ namespace CloseTheDeal.Integration
 
         void OnPlayerSpawning(NetworkObject player, NetworkConnection connection, int firm, int slot)
         {
+            if (MatchmakingSession.Instance != null && MatchmakingSession.Instance.IsPreMatchStaging)
+                return;
+
             if (_lobbySpawns.Length == 0)
                 return;
 

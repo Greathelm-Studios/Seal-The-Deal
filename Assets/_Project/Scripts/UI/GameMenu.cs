@@ -182,7 +182,8 @@ namespace CloseTheDeal.UI
 
         void TrackGame()
         {
-            bool inGame = PlayerMotor.Local != null && (_lobby == null || _lobby.IsActive);
+            bool inPreMatchUi = _lobby != null && _lobby.InPreMatchUi;
+            bool inGame = !inPreMatchUi && PlayerMotor.Local != null && (_lobby == null || _lobby.IsActive);
             if (inGame == _inGame)
                 return;
 

@@ -286,6 +286,8 @@ namespace CloseTheDeal.Editor.UI
                 Tokens = AssetDatabase.LoadAssetAtPath<UiTokens>(TokensPath);
             if (UiKitScreens.Canvas == null)
                 UiKitScreens.Canvas = AssetDatabase.LoadAssetAtPath<GameObject>(ScreenFolder + "/KitCanvas.prefab");
+            if (UiKitScreens.PartyLobby == null)
+                UiKitScreens.PartyLobby = AssetDatabase.LoadAssetAtPath<GameObject>(ScreenFolder + "/PartyLobbyScreen.prefab");
             if (UiKitComponents.Crosshair == null)
                 UiKitComponents.Crosshair = AssetDatabase.LoadAssetAtPath<GameObject>(KitFolder + "/Crosshair.prefab");
             if (UiKitComponents.KeyHint == null)
@@ -303,16 +305,34 @@ namespace CloseTheDeal.Editor.UI
 
         static bool RelinkMenu(UiRoot root, GameMenu menu)
         {
+            bool changed = false;
             var so = new SerializedObject(root);
-            if (so.FindProperty("_menu").objectReferenceValue != null)
+            if (so.FindProperty("_menu").objectReferenceValue == null)
             {
-                Debug.Log("[UI] The scene already has the UI kit; left it as it is.");
-                return false;
+                Set(root, "_menu", menu);
+                Debug.Log("[UI] Pointed the UI kit at the rebuilt game menu.");
+                changed = true;
             }
 
-            Set(root, "_menu", menu);
-            Debug.Log("[UI] Pointed the UI kit at the rebuilt game menu.");
-            return true;
+            if (so.FindProperty("_partyLobby").objectReferenceValue == null)
+            {
+                PartyLobbyScreen partyLobby = root.GetComponentInChildren<PartyLobbyScreen>(true);
+                if (partyLobby == null && UiKitScreens.PartyLobby != null)
+                {
+                    partyLobby = Instance<PartyLobbyScreen>(UiKitScreens.PartyLobby, root.transform, "PartyLobbyScreen");
+                    partyLobby.gameObject.SetActive(false);
+                }
+
+                if (partyLobby != null)
+                {
+                    Set(root, "_partyLobby", partyLobby);
+                    changed = true;
+                }
+            }
+
+            if (!changed)
+                Debug.Log("[UI] The scene already has the UI kit; left it as it is.");
+            return changed;
         }
 
         static bool EnsureCrosshair(GameMenu menu)

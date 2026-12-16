@@ -11,7 +11,7 @@ namespace CloseTheDeal.Editor.UI
     /// <summary>Builds TitleScreen, SettingsScreen, ConfirmDialog, SessionPanel, ProblemPanel, InGameMenu, and KitCanvas prefabs.</summary>
     internal static class UiKitScreens
     {
-        internal static GameObject Title, Join, Settings, Confirm, Session, Problem, GameMenu, Canvas;
+        internal static GameObject Title, PartyLobby, Join, Settings, Confirm, Session, Problem, GameMenu, Canvas;
 
         const float SillY = 664f;
         const float WindowInset = 112f, WindowTop = 88f, WindowBottom = 36f;
@@ -19,6 +19,7 @@ namespace CloseTheDeal.Editor.UI
         internal static void Build(bool rebuild)
         {
             Title = Ensure(ScreenFolder + "/TitleScreen.prefab", BuildTitle, rebuild);
+            PartyLobby = Ensure(ScreenFolder + "/PartyLobbyScreen.prefab", UiKitPartyBuilder.BuildPartyLobby, rebuild);
             Join = Ensure(ScreenFolder + "/JoinPanel.prefab", UiKitSessionBuilder.BuildJoin, rebuild);
             Settings = Ensure(ScreenFolder + "/SettingsScreen.prefab", UiKitSettingsBuilder.Build, rebuild);
             Confirm = Ensure(ScreenFolder + "/ConfirmDialog.prefab", BuildConfirm, rebuild);
@@ -54,6 +55,8 @@ namespace CloseTheDeal.Editor.UI
             }
 
             Title = Ensure(ScreenFolder + "/TitleScreen.prefab", BuildTitle, true);
+            PartyLobby = AssetDatabase.LoadAssetAtPath<GameObject>(ScreenFolder + "/PartyLobbyScreen.prefab")
+                ?? Ensure(ScreenFolder + "/PartyLobbyScreen.prefab", UiKitPartyBuilder.BuildPartyLobby, true);
             Join = Ensure(ScreenFolder + "/JoinPanel.prefab", UiKitSessionBuilder.BuildJoin, true);
             Settings = AssetDatabase.LoadAssetAtPath<GameObject>(ScreenFolder + "/SettingsScreen.prefab")
                 ?? Ensure(ScreenFolder + "/SettingsScreen.prefab", UiKitSettingsBuilder.Build, true);
@@ -68,6 +71,50 @@ namespace CloseTheDeal.Editor.UI
             Canvas = Ensure(ScreenFolder + "/KitCanvas.prefab", BuildCanvas, true);
             AssetDatabase.SaveAssets();
             Debug.Log("[UI] Rebuilt TitleScreen, JoinPanel, and KitCanvas prefabs.");
+        }
+
+        [MenuItem("Seal the Deal/UI/Rebuild Party Lobby Flow Prefabs")]
+        public static void RebuildPartyLobbyFlowPrefabs()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                Debug.LogError("[UI] Stop Play mode first, then rebuild the party lobby flow prefabs.");
+                return;
+            }
+
+            UiTokens tokens = EnsureTokens();
+            UiKitArt.Ensure(tokens);
+            UiKitComponents.Build();
+            string[] managed =
+            {
+                ScreenFolder + "/TitleScreen.prefab",
+                ScreenFolder + "/PartyLobbyScreen.prefab",
+                ScreenFolder + "/KitCanvas.prefab"
+            };
+            foreach (string path in managed)
+            {
+                GameObject existing = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (existing != null)
+                    Greybox.GeneratedAssetGuard.MarkGenerated(existing);
+            }
+
+            Title = Ensure(ScreenFolder + "/TitleScreen.prefab", BuildTitle, true);
+            PartyLobby = Ensure(ScreenFolder + "/PartyLobbyScreen.prefab", UiKitPartyBuilder.BuildPartyLobby, true);
+            Join = AssetDatabase.LoadAssetAtPath<GameObject>(ScreenFolder + "/JoinPanel.prefab")
+                ?? Ensure(ScreenFolder + "/JoinPanel.prefab", UiKitSessionBuilder.BuildJoin, true);
+            Settings = AssetDatabase.LoadAssetAtPath<GameObject>(ScreenFolder + "/SettingsScreen.prefab")
+                ?? Ensure(ScreenFolder + "/SettingsScreen.prefab", UiKitSettingsBuilder.Build, true);
+            Confirm = AssetDatabase.LoadAssetAtPath<GameObject>(ScreenFolder + "/ConfirmDialog.prefab")
+                ?? Ensure(ScreenFolder + "/ConfirmDialog.prefab", BuildConfirm, true);
+            Session = AssetDatabase.LoadAssetAtPath<GameObject>(ScreenFolder + "/SessionPanel.prefab")
+                ?? Ensure(ScreenFolder + "/SessionPanel.prefab", UiKitSessionBuilder.BuildSession, true);
+            Problem = AssetDatabase.LoadAssetAtPath<GameObject>(ScreenFolder + "/ProblemPanel.prefab")
+                ?? Ensure(ScreenFolder + "/ProblemPanel.prefab", UiKitSessionBuilder.BuildProblem, true);
+            GameMenu = AssetDatabase.LoadAssetAtPath<GameObject>(ScreenFolder + "/InGameMenu.prefab")
+                ?? Ensure(ScreenFolder + "/InGameMenu.prefab", UiKitGameMenuBuilder.Build, true);
+            Canvas = Ensure(ScreenFolder + "/KitCanvas.prefab", BuildCanvas, true);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[UI] Rebuilt TitleScreen, PartyLobbyScreen, and KitCanvas prefabs.");
         }
 
         /// <summary>
@@ -118,12 +165,14 @@ namespace CloseTheDeal.Editor.UI
             var stack = go.AddComponent<UiScreenStack>();
 
             var title = Instance<TitleScreen>(Title, go.transform, "TitleScreen");
+            var partyLobby = Instance<PartyLobbyScreen>(PartyLobby, go.transform, "PartyLobbyScreen");
             var join = Instance<JoinPanel>(Join, go.transform, "JoinPanel");
             var settings = Instance<SettingsScreen>(Settings, go.transform, "SettingsScreen");
             var quit = Instance<UiConfirmDialog>(Confirm, go.transform, "QuitDialog");
             var session = Instance<SessionPanel>(Session, go.transform, "SessionPanel");
             var problem = Instance<ProblemPanel>(Problem, go.transform, "ProblemPanel");
             var gameMenu = Instance<InGameMenuScreen>(GameMenu, go.transform, "InGameMenu");
+            partyLobby.gameObject.SetActive(false);
             join.gameObject.SetActive(false);
             session.gameObject.SetActive(false);
             problem.gameObject.SetActive(false);
@@ -144,6 +193,7 @@ namespace CloseTheDeal.Editor.UI
             Set(root, "_tokens", Tokens);
             Set(root, "_stack", stack);
             Set(root, "_title", title);
+            Set(root, "_partyLobby", partyLobby);
             Set(root, "_joinPanel", join);
             Set(root, "_session", session);
             Set(root, "_problem", problem);
