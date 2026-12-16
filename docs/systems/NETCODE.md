@@ -1,11 +1,11 @@
 # Netcode
 
-**Status:** Current (tested in Editor/local mode; two-PC Steam session not yet observed) · **Last updated:** 2026-12-15
+**Status:** Current (tested in Editor/local mode; two-PC Steam session and new party/matchmaking flow not yet observed) · **Last updated:** 2026-12-16
 
 ## What the player sees
 
-One player presses **Host game**. A Steam lobby is created and the game starts a server on their PC.
-A friend joins in one of three ways, none of them a code: the host presses **Invite with the Steam overlay** and picks them, they pick **Join Game** on the host's name in their Steam friends list or profile, or they accept an invite in Steam chat. If their game is closed, Steam launches it straight into the lobby. Their game enters the lobby, reads the host's Steam ID from it, and connects.
+From the title screen, pressing **Play** opens a persistent **Party Lobby** (`SteamPartyService` + `PartyLobbyScreen`), where friends can be invited via Steam overlay or a 6-character party code. From there, the party leader either queues into public **Matchmaking** (`SteamMatchmakingService`, up to 4 in a party, 4v4 Floor Race) or launches a **Custom Match** (up to 8 players in the 3D Reception lobby).
+A friend can also join a custom or party lobby directly via **Join a game** (Steam friends list or 6-character room code), **Join Game** in Steam friends, or accepting a Steam chat invite. If their game is closed, Steam launches it straight into the lobby. Their game enters the lobby, reads the host's Steam ID (or party metadata) from it, and connects.
 Up to **8** players fit in one lobby (the lobby's Max Players; it also sets the transport's cap when hosting starts). Players walk, jump, climb ledges, shoot, and throw each other through windows (see [PLAYER_MOVEMENT.md](PLAYER_MOVEMENT.md)).
 **Esc** brings the menu back; **Leave game** disconnects and leaves the lobby. The menu itself is in [MENU_AND_HUD.md](MENU_AND_HUD.md).
 
@@ -81,6 +81,7 @@ Upstream FishySteamworks 4.1.1 is unmaintained, so we maintain a fork in [Assets
 
 All under [Assets/_Project/Scripts/](../../Assets/_Project/Scripts/):
 
+- `Net/SessionMode.cs`, `MatchmakingProfile.cs`, `SteamPartyService.cs`, `SteamMatchmakingService.cs`: Persistent party lobby (`kind=party`), public 4v4 matchmaking search/fallback (`kind=mm`, `std_game=seal_the_deal`), and Custom Match (`kind=custom`) routing; see [MATCHMAKING.md](MATCHMAKING.md).
 - `Net/SteamService.cs`: Starts Steam on launch, pumps callbacks every frame, warms up relay network access, and shuts down on quit. Missing Steam is a warning, not an error: the lobby falls back to local test mode.
 - `Net/SteamLobby.cs`: Host, join local, invite, leave. Creates or joins the Steam lobby, starts FishNet's server and/or client on the chosen transport, wires `LobbyAuthenticator`, publishes rich presence, handles `+connect_lobby` launch arguments, checks game version on entry, enforces the 15 s connect timeout, and maps Steam and auth failures to plain messages.
 - `Net/LobbyAuthenticator.cs`: Host-authoritative FishNet `Authenticator` validating game version, local host token, Steam lobby membership (when hosting over Steam), and auth handshake timeout once on connect before FishNet spawns the client.
@@ -94,8 +95,8 @@ Scene wiring is built by **Seal the Deal > Greybox > Set Up Scene** ([GreyboxSce
 - **If the host leaves, the run ends.** No host migration; this is by design (see the GDD).
 - **No rejoin.** A dropped client has to join again from the friends list or a fresh invite.
 - Steam runs under Valve's test app id **480** until we own an app id. Steam shows the game as "Spacewar", and Join Game from the friends list launches whatever is installed as app 480, so test the launch-from-Steam path only once we have our own id.
-- Lobbies are friends-only; there is no public list or matchmaking (out of scope for v1).
-- The lobby stays joinable during a run if nothing explicitly closes it in match flow; check [MATCH.md](MATCH.md) for current match-phase gates.
+- Public matchmaking is now implemented via Steam lobby search (`std_game=seal_the_deal`, `kind=mm`, `mm_state=open`) with `LobbyAuthenticator` party-hash tracking; see [MATCHMAKING.md](MATCHMAKING.md).
+- Custom Match lobbies remain open/joinable by friends or room code; Matchmaking lobbies are marked `in_match` and non-joinable once countdown ends.
 - Two-PC playtesting over Steam has not yet been recorded against this fork.
 
 ## Testing it

@@ -16,6 +16,8 @@ namespace CloseTheDeal.UI
         [SerializeField] UiScreenStack _stack;
         [Tooltip("The first screen: the title and main menu.")]
         [SerializeField] TitleScreen _title;
+        [Tooltip("Pre-game party lobby and matchmaking screen.")]
+        [SerializeField] PartyLobbyScreen _partyLobby;
         [Tooltip("Join a friend's lobby, enter a room code, or connect locally.")]
         [SerializeField] JoinPanel _joinPanel;
         [Tooltip("Hosting, joining and loading: the wait, with Cancel. Opens over the title while the lobby is busy.")]
@@ -32,6 +34,11 @@ namespace CloseTheDeal.UI
         bool _zooming;    // the window is closing over the view: input is the game's, the screens wait
         bool _returningFromGame;
         int _zoomCount;
+        bool _partySubscribed;
+        bool _lobbySubscribed;
+        SteamPartyService _partyService;
+        SteamMatchmakingService _matchmakingService;
+        SteamLobby _lobby;
 
         void Awake()
         {
@@ -41,6 +48,9 @@ namespace CloseTheDeal.UI
             if (_title != null)
                 _title.Bind(_menu);
             SteamLobby lobby = _menu != null ? _menu.Lobby : null;
+            _lobby = lobby;
+            if (_partyLobby != null)
+                _partyLobby.Bind(lobby, _title);
             if (_joinPanel != null)
                 _joinPanel.Bind(lobby, _title);
             if (_session != null)
@@ -59,6 +69,8 @@ namespace CloseTheDeal.UI
 
         public TitleScreen Title => _title;
 
+        public PartyLobbyScreen PartyLobby => _partyLobby;
+
         public JoinPanel Join => _joinPanel;
 
         void OnEnable()
@@ -71,6 +83,7 @@ namespace CloseTheDeal.UI
 
             _menu.StateChanged += Sync;
             _stack.Changed += Sync;
+            SubscribePartyServices();
             _menu.HandTitleToKit(true, _gameMenu != null);
             if (_started)
                 Sync();
@@ -80,17 +93,56 @@ namespace CloseTheDeal.UI
         void Start()
         {
             _started = true;
+            SubscribePartyServices();
             if (_menu != null)
                 Sync();
         }
 
         void OnDisable()
         {
+            UnsubscribePartyServices();
             if (_menu == null)
                 return;
             _menu.StateChanged -= Sync;
             _stack.Changed -= Sync;
             _menu.HandTitleToKit(false);
+        }
+
+        void SubscribePartyServices()
+        {
+            if (!_lobbySubscribed && _lobby != null)
+            {
+                _lobby.OnReturnedToParty += Sync;
+                _lobbySubscribed = true;
+            }
+
+            if (_partyService == null && SteamPartyService.Instance != null)
+            {
+                _partyService = SteamPartyService.Instance;
+                _partyService.OnPartyChanged += Sync;
+            }
+
+            if (_matchmakingService == null && SteamMatchmakingService.Instance != null)
+            {
+                _matchmakingService = SteamMatchmakingService.Instance;
+                _matchmakingService.OnChanged += Sync;
+            }
+
+            _partySubscribed = _partyService != null && _matchmakingService != null;
+        }
+
+        void UnsubscribePartyServices()
+        {
+            if (_partyService != null)
+                _partyService.OnPartyChanged -= Sync;
+            if (_matchmakingService != null)
+                _matchmakingService.OnChanged -= Sync;
+            if (_lobby != null)
+                _lobby.OnReturnedToParty -= Sync;
+            _partyService = null;
+            _matchmakingService = null;
+            _partySubscribed = false;
+            _lobbySubscribed = false;
         }
 
         void Update()
@@ -170,7 +222,7 @@ namespace CloseTheDeal.UI
             UiScreen top = _stack.Top;
             if (top == want)
                 return;
-            bool ours = top == _session || top == _problem;
+            bool ours = top == _session || top == _problem || top == _partyLobby;
             if (want == null)
             {
                 if (ours)
@@ -190,8 +242,11 @@ namespace CloseTheDeal.UI
             SteamLobby lobby = _menu.Lobby;
             if (lobby == null)
                 return null;
-            if (lobby.IsActive)
+            if (lobby.IsActive && !lobby.InPreMatchUi)
                 return _session;
+            SteamPartyService party = SteamPartyService.Instance;
+            if ((party != null && (party.InParty || party.IsCreating)) || lobby.InPreMatchUi)
+                return _partyLobby;
             if (_problem != null && _problem.Closing)
                 return null;
             bool problem = lobby.Problem != LobbyProblem.None && !(lobby.Problem == LobbyProblem.NetworkBroken && _brokenDismissed);

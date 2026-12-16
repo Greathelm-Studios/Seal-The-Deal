@@ -91,6 +91,16 @@ namespace CloseTheDeal.Net
         /// <summary>Raised when a room code lookup fails (invalid length, not found, or Steam IO failure).</summary>
         public event Action<string> OnCodeSearchFailed;
 
+        /// <summary>Raised when a custom or matchmaking game lobby is hosted (CSteamID.Nil in local mode).</summary>
+        public event Action<CSteamID, SessionMode> OnGameLobbyHosted;
+
+        /// <summary>Raised when leaving a match lobby back to the persistent party.</summary>
+        public event Action OnReturnedToParty;
+
+        public SessionMode ActiveMode { get; private set; }
+
+        public bool InPreMatchUi { get; private set; }
+
         public CSteamID LobbyId { get; private set; } = CSteamID.Nil;
 
         public string RoomCode { get; private set; } = string.Empty;
@@ -174,7 +184,7 @@ namespace CloseTheDeal.Net
 
         const string HostKey = "host";
         const string HostNameKey = "host_name";
-        const string VersionKey = "ver";
+        public const string VersionKey = "ver";
         const string CodeKey = "code";
         const string CodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
         const int RoomCodeLength = 6;
@@ -199,6 +209,7 @@ namespace CloseTheDeal.Net
         bool _connected;
         bool _leaving;
 
+        int _matchmakingMaxPlayers = 8;
         bool _creatingLobby;
         CSteamID _abandonedLobby = CSteamID.Nil;
         CSteamID _lastLobby = CSteamID.Nil;
@@ -209,8 +220,8 @@ namespace CloseTheDeal.Net
         LobbyAuthenticator _auth;
         AuthRejectReason _authRejectReason;
         string _authRejectVersion = string.Empty;
-        Callback<LobbyCreated_t> _lobbyCreated;
-        Callback<LobbyEnter_t> _lobbyEntered;
+        CallResult<LobbyCreated_t> _lobbyCreateResult;
+        CallResult<LobbyEnter_t> _lobbyEnterResult;
         Callback<GameLobbyJoinRequested_t> _joinRequested;
         Callback<GameRichPresenceJoinRequested_t> _presenceJoinRequested;
         Callback<LobbyChatUpdate_t> _lobbyChanged;
@@ -245,8 +256,8 @@ namespace CloseTheDeal.Net
                 return;
             }
 
-            _lobbyCreated = Callback<LobbyCreated_t>.Create(OnLobbyCreated);
-            _lobbyEntered = Callback<LobbyEnter_t>.Create(OnLobbyEntered);
+            _lobbyCreateResult = CallResult<LobbyCreated_t>.Create();
+            _lobbyEnterResult = CallResult<LobbyEnter_t>.Create();
             _joinRequested = Callback<GameLobbyJoinRequested_t>.Create(OnJoinRequested);
             _presenceJoinRequested = Callback<GameRichPresenceJoinRequested_t>.Create(OnPresenceJoinRequested);
             _lobbyChanged = Callback<LobbyChatUpdate_t>.Create(OnLobbyChanged);
@@ -309,8 +320,8 @@ namespace CloseTheDeal.Net
                 _auth = null;
             }
 
-            _lobbyCreated?.Dispose();
-            _lobbyEntered?.Dispose();
+            _lobbyCreateResult?.Dispose();
+            _lobbyEnterResult?.Dispose();
             _joinRequested?.Dispose();
             _presenceJoinRequested?.Dispose();
             _lobbyChanged?.Dispose();
@@ -321,23 +332,82 @@ namespace CloseTheDeal.Net
             CloseTheDeal.UI.UiVideo.SetBackgroundHost(false);
         }
 
-        public void Host()
+        public void SetPreMatchUi(bool value)
+        {
+            if (InPreMatchUi == value)
+                return;
+            InPreMatchUi = value;
+            OnChanged?.Invoke();
+        }
+
+        public void Host() => HostCustomMatch();
+
+        /// <summary>Hosts a custom match lobby (opens directly into the 3D reception).</summary>
+        public void HostCustomMatch()
         {
             if (!Ready || IsActive)
                 return;
 
             ClearProblem();
+            ActiveMode = SessionMode.CustomMatch;
+            InPreMatchUi = false;
             if (LocalMode)
             {
                 StartHosting();
                 Status(HostingStatus());
+                OnGameLobbyHosted?.Invoke(CSteamID.Nil, SessionMode.CustomMatch);
                 return;
             }
 
             Status("Opening a lobby on Steam...");
             _creatingLobby = true;
             OnChanged?.Invoke();
-            SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypePublic, _maxPlayers);
+            if (_lobbyCreateResult == null)
+                _lobbyCreateResult = CallResult<LobbyCreated_t>.Create();
+            _lobbyCreateResult.Set(SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypePublic, _maxPlayers), OnLobbyCreated);
+        }
+
+        /// <summary>Hosts a matchmaking staging lobby (enters pre-match UI before launching into the building).</summary>
+        public void HostMatchmaking(int maxPlayers = 8)
+        {
+            if (!Ready || IsActive)
+                return;
+
+            ClearProblem();
+            ActiveMode = SessionMode.Matchmaking;
+            _matchmakingMaxPlayers = Mathf.Clamp(maxPlayers, 2, _maxPlayers);
+            InPreMatchUi = true;
+            if (LocalMode)
+            {
+                StartHosting();
+                Status(HostingStatus());
+                OnGameLobbyHosted?.Invoke(CSteamID.Nil, SessionMode.Matchmaking);
+                return;
+            }
+
+            Status("Opening a matchmaking lobby on Steam...");
+            _creatingLobby = true;
+            OnChanged?.Invoke();
+            if (_lobbyCreateResult == null)
+                _lobbyCreateResult = CallResult<LobbyCreated_t>.Create();
+            _lobbyCreateResult.Set(SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypePublic, _matchmakingMaxPlayers), OnLobbyCreated);
+        }
+
+        /// <summary>Updates the active matchmaking lobby's open/in_match state and joinability.</summary>
+        public void SetMatchLobbyState(string state, bool joinable)
+        {
+            if (!IsHosting || LocalMode || !InLobby)
+                return;
+
+            SteamMatchmaking.SetLobbyData(LobbyId, LobbyMetadataKeys.MatchStateKey, state ?? string.Empty);
+            SteamMatchmaking.SetLobbyJoinable(LobbyId, joinable);
+        }
+
+        /// <summary>Drops the current match connection and match lobby while keeping the persistent party alive.</summary>
+        public void ReturnToParty()
+        {
+            Drop("Returned to party.");
+            OnReturnedToParty?.Invoke();
         }
 
         /// <summary>Uppercase ASCII letters/digits only, trimmed to the 6-character room code length.</summary>
@@ -398,6 +468,22 @@ namespace CloseTheDeal.Net
             JoinLobby(lobby);
         }
 
+        /// <summary>Joins a matchmaking Steam lobby and enters pre-match UI.</summary>
+        public void JoinMatchmakingLobby(CSteamID lobby)
+        {
+            if (!Ready || LocalMode || !lobby.IsValid())
+                return;
+            JoinLobby(lobby, SessionMode.Matchmaking, preMatchUi: true);
+        }
+
+        /// <summary>Joins a custom match Steam lobby directly into the 3D reception.</summary>
+        public void JoinCustomLobby(CSteamID lobby)
+        {
+            if (!Ready || LocalMode || !lobby.IsValid())
+                return;
+            JoinLobby(lobby, SessionMode.CustomMatch, preMatchUi: false);
+        }
+
         /// <summary>Looks up an open Steam lobby by 6-character room code and joins it.</summary>
         public void JoinByCode(string rawCode)
         {
@@ -417,6 +503,7 @@ namespace CloseTheDeal.Net
             SearchingCode = true;
             OnChanged?.Invoke();
             SteamMatchmaking.AddRequestLobbyListDistanceFilter(ELobbyDistanceFilter.k_ELobbyDistanceFilterWorldwide);
+            SteamMatchmaking.AddRequestLobbyListStringFilter(LobbyMetadataKeys.GameKey, LobbyMetadataKeys.GameValue, ELobbyComparison.k_ELobbyComparisonEqual);
             SteamMatchmaking.AddRequestLobbyListStringFilter(CodeKey, code, ELobbyComparison.k_ELobbyComparisonEqual);
             SteamMatchmaking.AddRequestLobbyListResultCountFilter(1);
             _codeSearch.Set(SteamMatchmaking.RequestLobbyList(), OnCodeSearchComplete);
@@ -503,6 +590,9 @@ namespace CloseTheDeal.Net
 
             _leaving = true;
             _creatingLobby = false;
+            _lobbyCreateResult?.Cancel();
+            _lobbyEnterResult?.Cancel();
+            InPreMatchUi = false;
             _connectDeadline = -1f;
             _joined = false;
             _connected = false;
@@ -566,7 +656,8 @@ namespace CloseTheDeal.Net
             _removedByHost = false;
             _multipass.StartConnection(true, _transportIndex);
             // FishySteamworks excludes the host client from its cap; Tugboat includes it.
-            _multipass.SetMaximumClients(LocalMode ? _maxPlayers : _maxPlayers - 1, _transportIndex);
+            int cap = ActiveMode == SessionMode.Matchmaking ? Mathf.Clamp(_matchmakingMaxPlayers, 2, _maxPlayers) : _maxPlayers;
+            _multipass.SetMaximumClients(LocalMode ? cap : cap - 1, _transportIndex);
             _net.ClientManager.StartConnection();
             SyncBackgroundHost(Application.isFocused);
             OnChanged?.Invoke();
@@ -631,16 +722,17 @@ namespace CloseTheDeal.Net
             _authRejectVersion = hostVersion ?? string.Empty;
         }
 
-        void OnLobbyCreated(LobbyCreated_t cb)
+        void OnLobbyCreated(LobbyCreated_t cb, bool ioFailure)
         {
             // False when the player left while Steam was still creating it: leave that lobby.
             bool wanted = _creatingLobby;
             _creatingLobby = false;
-            if (cb.m_eResult != EResult.k_EResultOK)
+            if (ioFailure || cb.m_eResult != EResult.k_EResultOK)
             {
                 if (wanted)
                 {
-                    SetProblem(LobbyProblem.LobbyCreateFailed, cb.m_eResult.ToString());
+                    string detail = ioFailure ? "IOFailure" : cb.m_eResult.ToString();
+                    SetProblem(LobbyProblem.LobbyCreateFailed, detail);
                     Status("Steam could not open a lobby. Check that Steam is online, then host again.");
                 }
                 OnChanged?.Invoke();
@@ -668,9 +760,20 @@ namespace CloseTheDeal.Net
             SteamMatchmaking.SetLobbyData(LobbyId, HostNameKey, SteamService.LocalName);
             SteamMatchmaking.SetLobbyData(LobbyId, VersionKey, GameVersion);
             SteamMatchmaking.SetLobbyData(LobbyId, CodeKey, RoomCode);
+            SteamMatchmaking.SetLobbyData(LobbyId, LobbyMetadataKeys.GameKey, LobbyMetadataKeys.GameValue);
+            if (ActiveMode == SessionMode.Matchmaking)
+            {
+                SteamMatchmaking.SetLobbyData(LobbyId, LobbyMetadataKeys.KindKey, LobbyMetadataKeys.KindMatchmaking);
+                SteamMatchmaking.SetLobbyData(LobbyId, LobbyMetadataKeys.MatchStateKey, LobbyMetadataKeys.MatchStateOpen);
+            }
+            else
+            {
+                SteamMatchmaking.SetLobbyData(LobbyId, LobbyMetadataKeys.KindKey, LobbyMetadataKeys.KindCustom);
+            }
 
             StartHosting();
             Status(HostingStatus());
+            OnGameLobbyHosted?.Invoke(LobbyId, ActiveMode);
         }
 
         static string GenerateRoomCode()
@@ -705,27 +808,49 @@ namespace CloseTheDeal.Net
             JoinLobby(found);
         }
 
-        void OnLobbyEntered(LobbyEnter_t cb)
+        void OnLobbyEntered(LobbyEnter_t cb, bool ioFailure)
         {
             if (cb.m_ulSteamIDLobby == _abandonedLobby.m_SteamID)
             {
-                if ((EChatRoomEnterResponse)cb.m_EChatRoomEnterResponse == EChatRoomEnterResponse.k_EChatRoomEnterResponseSuccess)
+                if (!ioFailure && (EChatRoomEnterResponse)cb.m_EChatRoomEnterResponse == EChatRoomEnterResponse.k_EChatRoomEnterResponseSuccess)
                     SteamMatchmaking.LeaveLobby(_abandonedLobby);
                 return;
             }
 
             var response = (EChatRoomEnterResponse)cb.m_EChatRoomEnterResponse;
-            if (response != EChatRoomEnterResponse.k_EChatRoomEnterResponseSuccess)
+            if (ioFailure || response != EChatRoomEnterResponse.k_EChatRoomEnterResponseSuccess)
             {
                 _joiningSteam = false;
                 _hostId = CSteamID.Nil;
-                SetProblem(ProblemFor(response), response.ToString());
-                Status(JoinFailureReason(response));
+                SetProblem(ioFailure ? LobbyProblem.Refused : ProblemFor(response), ioFailure ? "IOFailure" : response.ToString());
+                Status(ioFailure ? "Unable to join. Steam did not respond." : JoinFailureReason(response));
                 OnChanged?.Invoke();
                 return;
             }
 
-            LobbyId = new CSteamID(cb.m_ulSteamIDLobby);
+            CSteamID enteredId = new CSteamID(cb.m_ulSteamIDLobby);
+            string kind = SteamMatchmaking.GetLobbyData(enteredId, LobbyMetadataKeys.KindKey);
+            if (kind == LobbyMetadataKeys.KindParty)
+            {
+                // Party lobbies stay owned by SteamPartyService without starting a FishNet match connection.
+                _joiningSteam = false;
+                SteamPartyService.Instance?.AdoptEnteredPartyLobby(enteredId);
+                OnChanged?.Invoke();
+                return;
+            }
+
+            if (kind == LobbyMetadataKeys.KindMatchmaking)
+            {
+                ActiveMode = SessionMode.Matchmaking;
+                InPreMatchUi = true;
+            }
+            else
+            {
+                ActiveMode = SessionMode.CustomMatch;
+                InPreMatchUi = false;
+            }
+
+            LobbyId = enteredId;
             _hostId = ReadHostId();
             string code = SteamMatchmaking.GetLobbyData(LobbyId, CodeKey);
             if (!string.IsNullOrEmpty(code))
@@ -771,12 +896,16 @@ namespace CloseTheDeal.Net
                 JoinLobby(lobby);
         }
 
-        void JoinLobby(CSteamID lobby)
+        void JoinLobby(CSteamID lobby) => JoinLobby(lobby, SessionMode.CustomMatch, preMatchUi: false);
+
+        void JoinLobby(CSteamID lobby, SessionMode mode, bool preMatchUi)
         {
             if (IsActive)
                 Leave();
 
             ClearProblem();
+            ActiveMode = mode;
+            InPreMatchUi = preMatchUi;
             if (_abandonedLobby == lobby)
                 _abandonedLobby = CSteamID.Nil; // joining it again on purpose
             _lastLobby = lobby;
@@ -784,7 +913,9 @@ namespace CloseTheDeal.Net
             _joiningSteam = true;
             Status("Joining from Steam...");
             OnChanged?.Invoke();
-            SteamMatchmaking.JoinLobby(lobby);
+            if (_lobbyEnterResult == null)
+                _lobbyEnterResult = CallResult<LobbyEnter_t>.Create();
+            _lobbyEnterResult.Set(SteamMatchmaking.JoinLobby(lobby), OnLobbyEntered);
         }
 
         void OnLobbyChanged(LobbyChatUpdate_t cb)

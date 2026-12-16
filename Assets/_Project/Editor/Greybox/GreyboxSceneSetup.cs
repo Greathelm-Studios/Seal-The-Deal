@@ -23,6 +23,7 @@ namespace CloseTheDeal.Editor.Greybox
         const string PrefabFolder = "Assets/_Project/Prefabs";
         const string PlayerPrefabPath = PrefabFolder + "/Player.prefab";
         const string ProfileFolder = "Assets/_Project/Profiles";
+        const string MatchmakingProfilePath = ProfileFolder + "/Net/MatchmakingProfile.asset";
         const string MovementProfilePath = ProfileFolder + "/DefaultMovement.asset";
         const string AnimationProfilePath = ProfileFolder + "/DefaultAnimation.asset";
         const string PhysicsFolder = "Assets/_Project/Physics";
@@ -340,12 +341,29 @@ namespace CloseTheDeal.Editor.Greybox
         static SteamLobby EnsureSteam()
         {
             SteamLobby existing = Object.FindAnyObjectByType<SteamLobby>();
-            if (existing != null)
-                return existing;
+            GameObject go = existing != null ? existing.gameObject : new GameObject("Steam");
+            if (go.GetComponent<SteamService>() == null)
+                go.AddComponent<SteamService>();
+            if (existing == null)
+                existing = go.AddComponent<SteamLobby>();
+            if (go.GetComponent<SteamPartyService>() == null)
+                go.AddComponent<SteamPartyService>();
+            var mm = go.GetComponent<SteamMatchmakingService>();
+            if (mm == null)
+                mm = go.AddComponent<SteamMatchmakingService>();
+            var profile = AssetDatabase.LoadAssetAtPath<MatchmakingProfile>(MatchmakingProfilePath);
+            if (profile != null)
+            {
+                var so = new SerializedObject(mm);
+                SerializedProperty prop = so.FindProperty("_profile");
+                if (prop != null && prop.objectReferenceValue == null)
+                {
+                    prop.objectReferenceValue = profile;
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                }
+            }
 
-            var go = new GameObject("Steam");
-            go.AddComponent<SteamService>();
-            return go.AddComponent<SteamLobby>();
+            return existing;
         }
 
         internal static void EnsureLayers()
