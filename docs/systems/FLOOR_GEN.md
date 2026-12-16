@@ -349,5 +349,4 @@ Looked at: all ten floors of seed 5446015 from above, both storeys ([sheet](../p
 - Furniture patterns are a code table, not designer assets. A designer cannot add a room pattern without a programmer until there is an authoring tool.
 - Walls only run on the 4 m cell lines, so there are no 2 m corridors, alcoves or curved pieces.
 - Where two walls meet with their thickness on opposite sides, the outer corner shows a 0.2 m notch. The kit has no interior corner post.
-- Glass does not break on generated floors: the glass registry only indexes the old towers. Partitions stop players and shots; window bays are open.
 - Floors do not get harder as you climb ([FLOOR_RACE.md](FLOOR_RACE.md), open questions).

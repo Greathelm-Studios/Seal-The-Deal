@@ -66,6 +66,7 @@ namespace CloseTheDeal.Editor.Build
                 return Fail(report, folder, $"{result.summary.result} after {took.TotalSeconds:0} s with {result.summary.totalErrors} errors. The Unity log above lists them.");
 
             WriteStamp(StreamingAssetsOf(target, location), number, commit, target);
+            WriteThirdPartyLicenses(target, location);
             if (target == BuildTarget.StandaloneOSX)
                 DisableMacAppNap(location);
             long bytes = target == BuildTarget.StandaloneOSX ? SizeOf(location) : SizeOf(Path.GetDirectoryName(location));
@@ -114,6 +115,21 @@ namespace CloseTheDeal.Editor.Build
                 + $"  \"target\": \"{target}\"\n"
                 + "}\n";
             File.WriteAllText(Path.Combine(streamingAssets, BuildInfo.StampFile), json);
+        }
+
+        static void WriteThirdPartyLicenses(BuildTarget target, string location)
+        {
+            string combined = ThirdPartyLicenses.BuildCombinedText(Directory.GetCurrentDirectory());
+            string streamingAssets = StreamingAssetsOf(target, location);
+            Directory.CreateDirectory(streamingAssets);
+            File.WriteAllText(Path.Combine(streamingAssets, ThirdPartyLicenses.FileName), combined, Encoding.UTF8);
+
+            // Also place a plain copy beside the executable (or inside the macOS bundle Resources) for easy inspection.
+            string beside = target == BuildTarget.StandaloneOSX
+                ? Path.Combine(location, "Contents", "Resources", ThirdPartyLicenses.FileName)
+                : Path.Combine(Path.GetDirectoryName(location), ThirdPartyLicenses.FileName);
+            Directory.CreateDirectory(Path.GetDirectoryName(beside));
+            File.WriteAllText(beside, combined, Encoding.UTF8);
         }
 
         static void DisableMacAppNap(string appPath)

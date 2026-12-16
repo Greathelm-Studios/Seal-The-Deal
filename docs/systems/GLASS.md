@@ -1,6 +1,6 @@
 # Glass
 
-**Status:** Current (visual sheen not judged in play; breaking verified in shooting lane self-check, and on the host in KitOffice) · **Last updated:** 2026-11-22
+**Status:** Current (visual sheen not judged in play; breaking verified in shooting lane self-check, and on the host in KitOffice) · **Last updated:** 2026-12-16
 
 ## What the player sees
 
@@ -20,7 +20,7 @@ The building shell (slabs, sills, pillars, walls) never breaks.
 | The panes themselves | Every machine, locally (scene objects, or built from the floor seed) | Nothing | Local only |
 | Shards | Every machine makes its own | Nothing, never networked | Local only |
 
-**Deterministic pane IDs (`GlassRegistry`):** Scene panes (outside `NetworkObject` roots) are numbered sequentially in scene order. Tower panes are indexed after each machine builds from the seed using a 32-bit packed ID: bit 31 = `AgainstNormalBit` (shard flight direction), bit 30 = `TowerBit`, bits 24 to 29 = building index, bits 12 to 23 = floor index (max 64 floors), bits 0 to 11 = pane index on that floor (max 4096 panes/floor).
+**Deterministic pane IDs (`GlassRegistry`):** Scene panes (outside `NetworkObject` roots) are numbered sequentially in scene order. Procedural floors call `IndexFloor(floorRoot, floorNumber)` / `UnindexFloor(floorRoot)` using floor-scoped IDs (`floorNumber * 10000 + paneIndex`, bit 31 = `AgainstNormalBit` for shard flight direction). `GlassRegistry` tracks active procedural floors so `OnStartNetwork()` preserves any floor built earlier in scene-object startup order.
 
 - **Late joiners:** `OnStartClient` sets `_liveFromFrame = Time.frameCount + 1` and applies existing `_broken` entries with `live: false` so holes appear immediately without spawning bursts of old shards.
 - **Rematches (`OnTowerCleared`):** When towers tear down for a rematch, the host clears `_broken` (resetting scene glass too) and every client drops tower IDs locally at once so re-built towers do not re-break stale IDs while the clear is in flight.

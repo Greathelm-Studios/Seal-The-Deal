@@ -1,6 +1,6 @@
 # INTEGRATION
 
-**Status:** Current · **Last updated:** 2026-12-15
+**Status:** Current · **Last updated:** 2026-12-16
 
 Shared runtime glue in `Assets/_Project/Scripts/Integration/` used by `FloorRace.unity` to connect `Lobby`, `Items`, `Combat`, and `Match`.
 
@@ -25,10 +25,9 @@ Under [Assets/_Project/Scripts/Integration/](../../Assets/_Project/Scripts/Integ
 1. **`LobbyRunFlow.cs`:** Host listens to `LobbyRoster.RunStartRequested` (unsubscribed in `OnDisable`), maps lobby firms into `MatchDirector.HostStartRun`, and teleports players back to `_lobbySpawns` after `_backToLobbySeconds`.
 2. **`LobbyRoom.cs`:** Defines the reception `Bounds` (`_centre`, `_size`) as neutral ground and calls `LobbyInteractor.Block`/`Unblock` when the local player enters or leaves reception.
 3. **`GunPickupMap.cs` & `GunPickups.cs`:** Maps `ItemDefinition` to `WeaponDefinition` and dropped pickup prefab, decoupling `Items` from `Combat`. Swapped-out guns drop via `LooseGunSpawns.cs` when no mode overrides `GunPickups.SpawnLoose`.
-4. **`SharedHands.cs` & `PlayerParts.cs`:** Registers static hand/fire-hold/interact hooks across `Items`, `Combat`, and `Match` (cleaned up in `OnDisable`), and caches `ItemCarrier` / `FirmMember` lookups per player component.
+4. **`SharedHands.cs` & `PlayerParts.cs`:** Registers static hand/fire-hold/interact hooks across `Items`, `Combat`, `Match`, and `FloorRace` (cleaned up in `OnDisable`), holding fire in reception, while carrying items, and for non-riders during `RaceStage.Building`, and caches `ItemCarrier` / `FirmMember` lookups per player component.
 
 ## Known limitations
 
-- **Firm names disagree:** Lobby rules use Cobalt and Cyan (`LobbyRules.asset`), while match definitions use Ashcombe & Pryce and Halloran Voss (`Firm_*.asset`).
 - **Gun pickup drop sound edge case:** Picking up a gun momentarily places it in hand before `ServerUseUp()`, firing the release callback once.
 - **Not yet verified over Steam on multiple machines or with more than two clients.**

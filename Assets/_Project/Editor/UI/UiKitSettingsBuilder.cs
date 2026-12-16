@@ -72,6 +72,10 @@ namespace CloseTheDeal.Editor.UI
             ((RectTransform)back.transform).sizeDelta = new Vector2(140f, t.SecondaryHeight);
             SetLabel(back, "Back");
             back.Description = "Return to the previous menu. Your settings are saved.";
+            var licences = Place<UiButton>(UiKitComponents.Secondary, footer, "Licences", 1624f, 892f);
+            ((RectTransform)licences.transform).sizeDelta = new Vector2(200f, t.SecondaryHeight);
+            SetLabel(licences, "Licences");
+            licences.Description = "Third-party software licences included with Seal the Deal.";
             UiKitScreens.Hint(footer, "PreviousTabHint", 1424f, 972f, string.Empty, keyboard: "Q", padControl: "leftShoulder", width: 60f);
             UiKitScreens.Hint(footer, "NextTabHint", 1484f, 972f, "Switch tab", keyboard: "E", padControl: "rightShoulder", width: 180f);
             UiKitScreens.Hint(footer, "BackHint", 1688f, 972f, "Back", "UI/Cancel", width: 120f);
@@ -93,6 +97,8 @@ namespace CloseTheDeal.Editor.UI
             SetArray(tabPages, "_pages", pages);
             Set(tabPages, "_rule", rule);
 
+            GameObject licencesPanel = BuildLicencesPanel(frame, out TMP_Text licencesBody, out ScrollRect licencesScroll, out UiButton licencesClose);
+
             var screen = root.gameObject.AddComponent<SettingsScreen>();
             WireScreen(screen, frame, reveal, tabs[0]);
             Set(screen, "_tabs", tabPages);
@@ -105,7 +111,59 @@ namespace CloseTheDeal.Editor.UI
             Set(screen, "_changes", changes.GetComponent<CanvasGroup>());
             Set(screen, "_changesHeading", changesHeading);
             Set(screen, "_changesBody", changesBody);
+            Set(screen, "_licences", licences);
+            Set(screen, "_licencesPanel", licencesPanel);
+            Set(screen, "_licencesBody", licencesBody);
+            Set(screen, "_licencesScroll", licencesScroll);
+            Set(screen, "_licencesClose", licencesClose);
             return root.gameObject;
+        }
+
+        static GameObject BuildLicencesPanel(RectTransform frame, out TMP_Text body, out ScrollRect scroll, out UiButton close)
+        {
+            UiTokens t = Tokens;
+            RectTransform overlay = Fill(frame, "LicencesOverlay");
+            Img(overlay, UiKitArt.White, UiTokens.WithAlpha(t.Paper, 0.96f));
+
+            RectTransform card = At(overlay, "LicencesCard", 192f, 120f, 1536f, 840f);
+            Img(card, UiKitArt.White, t.Paper);
+            Box(card, "Outline", 0f, 0f, 1536f, 840f, t.Hair, UiKitArt.Outline1);
+
+            Box(card, "Bullet", 48f, 44f, 8f, 8f, t.Black);
+            Label(card, "Heading", 64f, 36f, 900f, 28f, "THIRD-PARTY LICENCES", t.Caption, t.Navy);
+            Box(card, "Rule", 48f, 76f, 1440f, 1f, t.Hair);
+
+            RectTransform viewport = At(card, "Viewport", 48f, 96f, 1440f, 648f);
+            viewport.gameObject.AddComponent<RectMask2D>();
+            Img(viewport, UiKitArt.White, UiTokens.WithAlpha(t.Paper, 0.01f));
+
+            RectTransform content = At(viewport, "Content", 0f, 0f, 1424f, 648f);
+            content.pivot = new Vector2(0f, 1f);
+            var layout = content.gameObject.AddComponent<VerticalLayoutGroup>();
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+            var fitter = content.gameObject.AddComponent<ContentSizeFitter>();
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            body = Label(content, "Body", 0f, 0f, 1424f, 648f, string.Empty, t.Body, t.Ink2, TextAlignmentOptions.TopLeft, true);
+
+            scroll = viewport.gameObject.AddComponent<ScrollRect>();
+            scroll.viewport = viewport;
+            scroll.content = content;
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 36f;
+
+            close = Place<UiButton>(UiKitComponents.Secondary, card, "Close", 48f, 768f);
+            ((RectTransform)close.transform).sizeDelta = new Vector2(160f, t.SecondaryHeight);
+            SetLabel(close, "Close");
+            close.Description = "Close the third-party licences notice.";
+
+            overlay.gameObject.SetActive(false);
+            return overlay.gameObject;
         }
 
         static UiButton[] TabBar(RectTransform parent, out RectTransform rule)

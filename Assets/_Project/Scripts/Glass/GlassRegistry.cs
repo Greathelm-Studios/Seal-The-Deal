@@ -43,6 +43,8 @@ namespace CloseTheDeal.Glass
         readonly HashSet<uint> _brokenIds = new();
         readonly Dictionary<uint, GlassPane> _panes = new();
         readonly Dictionary<Transform, List<uint>> _floorIds = new();
+        readonly Dictionary<Transform, int> _activeFloors = new();
+        readonly List<(Transform root, int floor)> _pendingFloors = new();
         readonly List<GlassPane> _paneList = new();
         readonly List<GlassPane> _found = new();
         readonly List<Renderer> _renderers = new();
@@ -76,14 +78,27 @@ namespace CloseTheDeal.Glass
         public override void OnStartNetwork()
         {
             base.OnStartNetwork();
+            // FloorRaceDirector can start before GlassRegistry in scene-object order; preserve any floors already built.
+            _pendingFloors.Clear();
+            foreach (KeyValuePair<Transform, int> pair in _activeFloors)
+            {
+                if (pair.Key != null)
+                    _pendingFloors.Add((pair.Key, pair.Value));
+            }
+
             ForgetAll();
             IndexScene();
+            for (int i = 0; i < _pendingFloors.Count; i++)
+                IndexFloor(_pendingFloors[i].root, _pendingFloors[i].floor);
+            _pendingFloors.Clear();
         }
 
         public override void OnStopNetwork()
         {
             base.OnStopNetwork();
             // The match is over on this machine: every pane it still has is whole again.
+            _activeFloors.Clear();
+            _pendingFloors.Clear();
             ForgetAll();
             _liveFromFrame = int.MaxValue;
         }
@@ -164,6 +179,7 @@ namespace CloseTheDeal.Glass
                 return;
 
             UnindexFloor(floorRoot);
+            _activeFloors[floorRoot] = floorNumber;
             AddMaterialPanes(floorRoot);
             _found.Clear();
             floorRoot.GetComponentsInChildren(true, _found);
@@ -181,7 +197,11 @@ namespace CloseTheDeal.Glass
         /// <summary>Removes a torn-down procedural floor's glass panes from the registry.</summary>
         public void UnindexFloor(Transform floorRoot)
         {
-            if (floorRoot == null || !_floorIds.TryGetValue(floorRoot, out List<uint> ids))
+            if (floorRoot == null)
+                return;
+
+            _activeFloors.Remove(floorRoot);
+            if (!_floorIds.TryGetValue(floorRoot, out List<uint> ids))
                 return;
 
             for (int i = 0; i < ids.Count; i++)

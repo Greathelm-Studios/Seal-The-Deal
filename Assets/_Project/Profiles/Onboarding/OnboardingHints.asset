@@ -20,28 +20,26 @@ MonoBehaviour:
     Seconds: 8
   - Id: briefcase-rule
     When: 1
-    Text: One briefcase decides the match. Carry it onto either roof and your firm
-      wins.
+    Text: One briefcase decides the match. Carry it up 10 floors and into the manager's
+      office to win.
     Seconds: 8
   - Id: carrying
     When: 2
-    Text: You have the briefcase. Every floor you carry it onto opens for both towers.
-      Press {drop} to hand it to a teammate.
+    Text: You have the briefcase. Find the exit lift and get your whole firm aboard
+      to move up. Press {drop} to hand it to a teammate.
     Seconds: 7
   - Id: rival-carrying
     When: 3
     Text: The rival firm has the briefcase. Knock the carrier down and it drops.
-      Skybridges on checkpoint floors cross to their tower.
     Seconds: 7
   - Id: died
     When: 4
-    Text: You'll be back on this floor in a few seconds. You keep your guns. Anything
-      you carried was dropped.
+    Text: You're down until your whole firm is wiped or the floor changes. You keep
+      your guns. Anything you carried was dropped.
     Seconds: 6
   - Id: fell-out
     When: 5
-    Text: Leaving through a window sends you back to your firm's last checkpoint,
-      without the briefcase.
+    Text: Falling out of a window counts as a death and returns the briefcase inside.
     Seconds: 6
   - Id: kept
     When: 6

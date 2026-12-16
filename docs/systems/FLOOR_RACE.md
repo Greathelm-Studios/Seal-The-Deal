@@ -1,6 +1,6 @@
 # FLOOR_RACE
 
-**Status:** Current · **Last updated:** 2026-11-29
+**Status:** Current · **Last updated:** 2026-12-16
 
 The main game mode, decided by Harvey on 2026-11-22. It is built, and a whole match has been driven by script with a second player watching from a client build. No person has played it yet. What has been checked, and how, is under "Checked so far".
 
@@ -181,9 +181,6 @@ On 2026-11-22, in the commit "Remove the two-tower mode", after the floor race h
 - The kit README says the lift car has a glass back; the imported `Lift_Car` prefab's back is solid, so the ride lights run inside the car rather than in the shaft behind it.
 - A rider who is jumping when the ride ends lands on the arrival car's floor: their height in the car is not carried over.
 
-- Glass does not break on generated floors ([FLOOR_GEN.md](FLOOR_GEN.md)).
 - Lift doors move once per tick with no smoothing, and are not rewound when a client's movement is replayed, so a client stepping through closing doors can be corrected by a few centimetres.
-- The floor-change screen covers the view but players can still move and shoot under it for the second and a half it takes.
 - Joining mid-match puts the player at their firm's start for the floor, alive, wherever the fight is.
 - Match records count each player's best floor as the floor in play, whichever firm took the lift.
-- The first-run hints and the secretary's lines were written for the towers and are not reworded for this mode; the menu and the result line are.

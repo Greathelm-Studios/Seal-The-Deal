@@ -1,4 +1,5 @@
 using CloseTheDeal.Combat;
+using CloseTheDeal.FloorRace;
 using CloseTheDeal.Items;
 using CloseTheDeal.Lobby;
 using CloseTheDeal.MatchMode;
@@ -65,7 +66,14 @@ namespace CloseTheDeal.Integration
                 return true;
 
             LobbyRoom room = LobbyRoom.Instance;
-            return room != null && room.Contains(holder.transform.position);
+            if (room != null && room.Contains(holder.transform.position))
+                return true;
+
+            FloorRaceDirector race = FloorRaceDirector.Instance;
+            if (race != null && race.Stage == RaceStage.Building && !race.InExitLift(holder.transform.position))
+                return true;
+
+            return false;
         }
     }
 }
