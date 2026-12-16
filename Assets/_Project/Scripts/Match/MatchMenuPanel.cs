@@ -1,3 +1,5 @@
+using CloseTheDeal.Integration;
+using CloseTheDeal.Lobby;
 using CloseTheDeal.UI;
 using TMPro;
 using UnityEngine;
@@ -77,7 +79,12 @@ namespace CloseTheDeal.MatchMode
         void OnAction()
         {
             if (_match.CanHostStart)
-                _match.HostStart();
+            {
+                if (LobbyRoster.Instance != null && !LobbyRoster.Instance.RunInProgress)
+                    LobbyRoster.Instance.RequestLaunch();
+                else
+                    _match.HostStart();
+            }
             else if (_match.CanHostRematch)
                 _match.HostRematch();
             else
@@ -89,12 +96,22 @@ namespace CloseTheDeal.MatchMode
 
         void OnPhaseChanged(MatchPhase previous, MatchPhase next)
         {
+            if (this == null || _menu == null || _match == null)
+                return;
+
             Refresh();
+            if (previous == MatchPhase.Ended && next == MatchPhase.Waiting)
+            {
+                _menu.Resume();
+                return;
+            }
             if (next != MatchPhase.Ended)
+                return;
+            if (LobbyRoom.Instance != null)
                 return;
 
             _menu.Open();
-            if (EventSystem.current != null)
+            if (EventSystem.current != null && _match.IsServerStarted && _action.interactable)
                 EventSystem.current.SetSelectedGameObject(_action.gameObject);
         }
 
@@ -106,6 +123,9 @@ namespace CloseTheDeal.MatchMode
 
         void Refresh()
         {
+            if (this == null || _section == null || _match == null)
+                return;
+
             bool live = _match.IsLive && FirmMember.Local != null;
             _section.SetActive(live);
             if (!live)
@@ -124,6 +144,9 @@ namespace CloseTheDeal.MatchMode
             _action.gameObject.SetActive(action);
             _actionLabel.text = phase == MatchPhase.Ended ? _rematchLabel : _startLabel;
             _action.interactable = host && (_match.CanHostStart || _match.CanHostRematch);
+            _action.Description = phase == MatchPhase.Ended
+                ? (host ? "Start a new match right away." : _waitingForRematch)
+                : (host ? "Start the 3-second launch countdown from reception." : _waitingForStart);
             _action.RefusalReason = host ? "The floor is still being built." : phase == MatchPhase.Ended ? _waitingForRematch : _waitingForStart;
         }
 

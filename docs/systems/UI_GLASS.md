@@ -97,7 +97,7 @@ Design rationale from implementation:
 
 ## Rules for UI built on it
 
-- Lane 5's kit panes are wired: every pane built from `GlassPane.prefab` (the confirm dialog) is Frosted glass, and every HUD plate built from `Plate.prefab` (lane 4's clock, briefcase tracker, ladder, banners and notice; lane 3's interact prompt and hands slot; lane 4's menu match section) is HUD chip glass. `Lane_Integration` holds them as linked prefab instances, so the scene needs no edit. On the title and settings screens today the panes sit on white (the sill, the paper grid), so there is little to see through; suggested to lane 5 (#498) to let a pane overlap the sky.
+- Lane 5's kit panes are wired: every pane built from `GlassPane.prefab` (the confirm dialog) is Frosted glass, and every HUD plate built from `Plate.prefab` (clock, briefcase tracker, ladder, banners, interact prompt, and hands slot) is HUD chip glass. `FloorRace.unity` and `KitCanvas.prefab` hold them as linked prefab instances. On the title and settings screens today the panes sit on white (the sill, the paper grid), so there is little to see through; suggested to lane 5 (#498) to let a pane overlap the sky.
 
 - Screen Space - Camera and Screen Space - Overlay canvases both get the blur (the texture outlives the camera's render graph). **The overlay path is not captured**: an overlay canvas never reaches a camera texture, and a batch-mode editor has no screen (`ScreenCapture` returns blank). Only a person playing, or a built player, can see it.
 - Text never sits on Clear. Text on Frosted or HUD chip is Deep Navy `#111B38`. Light text on glass is not a used pair.

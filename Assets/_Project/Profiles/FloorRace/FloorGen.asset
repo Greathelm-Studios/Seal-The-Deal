@@ -30,4 +30,4 @@ MonoBehaviour:
   MaxLootSpots: 24
   LootSpacing: 6
   MaxProps: 16
-  FloorCount: 10
+  FloorCount: 5

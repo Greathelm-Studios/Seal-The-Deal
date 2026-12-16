@@ -275,7 +275,8 @@ namespace CloseTheDeal.Items
         {
             Pickup target = InteractClaimed() ? null : FindLookTarget();
             bool handsTaken = target != null && HandsTakenElsewhere != null && HandsTakenElsewhere(this, target);
-            UpdatePrompt(handsTaken ? null : target);
+            // Down (dead or knocked out) a take is refused, so no prompt; a press still gets the refusal.
+            UpdatePrompt(handsTaken || _motor.State == MoveState.Knocked ? null : target);
             if (!_interact.WasPressedThisFrame() || target == null)
                 return;
 

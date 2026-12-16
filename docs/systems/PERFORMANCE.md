@@ -27,9 +27,8 @@ A steady frame rate locked to the monitor (vSync on) on the PC quality level. In
 
 ## How to measure
 
-Make a Development Build with Autoconnect Profiler, run host plus one or more clients, and stand in the tower during a fight. Record main-thread CPU time, GPU frame time, draw call count (`Batches`), `Physics.Simulate` count/time, and GC allocations per frame here before making further cuts.
+Make a Development Build with Autoconnect Profiler, run host plus one or more clients, and play a match in `FloorRace.unity`. Record main-thread CPU time, GPU frame time, draw call count (`Batches`), `Physics.Simulate` count/time, and GC allocations per frame here before making further cuts.
 
 ## Known limitations
 
-- Merging still tower parts runs once per tower build; anything movable must stay out of a template's Never Moves list.
 - Profiler numbers have not yet been captured for any scene or player count.

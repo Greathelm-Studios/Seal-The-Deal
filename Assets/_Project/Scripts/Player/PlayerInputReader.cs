@@ -42,7 +42,11 @@ namespace CloseTheDeal.Player
 
         /// <summary>Tells the settings screen that key rebinding and the stick dead zone are applied here.</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void HookPrefs() => InputPrefs.BindingsHooked = true;
+        static void HookPrefs()
+        {
+            InputPrefs.BindingsHooked = true;
+            TransitionFrozen = false;
+        }
 
         /// <summary>The rebind text last put on this reader's actions; null until the first apply.</summary>
         string _appliedBindings;
@@ -93,8 +97,11 @@ namespace CloseTheDeal.Player
         /// </summary>
         public static bool IgnoreSavedBindings { get; set; }
 
-        /// <summary>True while the game has the mouse, i.e. the menu is closed. Every input here reads idle otherwise.</summary>
-        public static bool Captured => ScriptedCapture || Cursor.lockState == CursorLockMode.Locked;
+        /// <summary>True while a non-riding floor transition screen covers the view, freezing movement and weapon fire.</summary>
+        public static bool TransitionFrozen { get; set; }
+
+        /// <summary>True while the game has the mouse, i.e. the menu is closed and no transition cover is active. Every input here reads idle otherwise.</summary>
+        public static bool Captured => !TransitionFrozen && (ScriptedCapture || Cursor.lockState == CursorLockMode.Locked);
 
         /// <summary>Raised on the frame a button goes down while captured, for sound and UI. Gameplay consumes the latch instead.</summary>
         public event Action<PlayerPress> Pressed;

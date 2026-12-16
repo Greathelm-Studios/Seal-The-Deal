@@ -13,7 +13,7 @@ namespace CloseTheDeal.Editor.UI
     /// <summary>Additive scene setup and replacement tool for the UI kit (docs/systems/UI_KIT.md).</summary>
     public static class UiKitSetup
     {
-        internal const string IntegrationScene = "Assets/_Project/Scenes/Lanes/Lane_Integration.unity";
+        internal const string IntegrationScene = "Assets/_Project/Scenes/FloorRace.unity";
         const string CanvasName = "KitUI";
         const string CrosshairName = "KitCrosshair";
 
@@ -37,7 +37,7 @@ namespace CloseTheDeal.Editor.UI
                 EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
         }
 
-        /// <summary>Shell variant: rebuilds the kit's untouched assets, then Replace UI in Lane_Integration.unity, no question asked.</summary>
+        /// <summary>Shell variant: rebuilds the kit's untouched assets, then Replace UI in FloorRace.unity, no question asked.</summary>
         public static void ReplaceFromCommandLine()
         {
             EditorSceneManager.OpenScene(IntegrationScene, OpenSceneMode.Single);
@@ -70,7 +70,7 @@ namespace CloseTheDeal.Editor.UI
             return AddToOpenScene();
         }
 
-        /// <summary>Shell entry: builds the assets and adds the kit to Lane_Integration.unity, then saves it.</summary>
+        /// <summary>Shell entry: builds the assets and adds the kit to FloorRace.unity, then saves it.</summary>
         public static void SetUpFromCommandLine()
         {
             BuildAssets();
@@ -143,10 +143,10 @@ namespace CloseTheDeal.Editor.UI
             ReportTitleSky();
             bool added = EnsureEventSystem();
             added |= EnsureCrosshair(menu);
-            // The movement lane's feed (speed, spread, hits) on the kit crosshair; Lane_Integration lacked it (review #563).
+            // The movement lane's feed (speed, spread, hits) on the kit crosshair (review #563).
             added |= CloseTheDeal.Editor.Lanes.MovementLaneSetup.EnsureCrosshairFeed();
             added |= EnsureMenuFade(menu);
-            added |= EnsureMenuHint(menu);
+            added |= HideMenuHints(menu);
             added |= EnsureNetworkReadout(menu);
 
             UiRoot existing = Object.FindAnyObjectByType<UiRoot>(FindObjectsInactive.Include);
@@ -188,21 +188,23 @@ namespace CloseTheDeal.Editor.UI
                 slot.GetChild(i).SetParent(card != null ? card : menu.transform, false);
         }
 
-        static bool EnsureMenuHint(GameMenu menu)
+        // The HUD carries no "Esc · Menu" hint: players know Esc, and the top-left corner belongs to the floor race HUD.
+        static bool HideMenuHints(GameMenu menu)
         {
             Transform hud = menu.transform.Find("Hud");
-            if (hud == null || hud.Find(MenuHintName) != null || UiKitComponents.KeyHint == null)
+            if (hud == null)
                 return false;
 
-            var hint = Instance<UiKeyHint>(UiKitComponents.KeyHint, hud, MenuHintName);
-            Pin((RectTransform)hint.transform, Vector2.up, new Vector2(24f, -24f), new Vector2(136f, 40f));
-            Img((RectTransform)hint.transform, AssetDatabase.LoadAssetAtPath<Sprite>(UiKitArt.Folder + "/Kit_Round16.png"), Tokens.Paper);
-            SetLabelText(hint.transform, "Label", "Menu");
-            SetLabelText(hint.transform, "Key", "Esc");
-            SetString(hint, "_keyboardText", "Esc");
-            SetString(hint, "_padControl", "start");
-            SwitchOff(hud, "MenuHint");
-            return true;
+            bool changed = false;
+            foreach (string name in new[] { MenuHintName, "MenuHint" })
+            {
+                Transform hint = hud.Find(name);
+                if (hint == null || !hint.gameObject.activeSelf)
+                    continue;
+                hint.gameObject.SetActive(false);
+                changed = true;
+            }
+            return changed;
         }
 
         static bool EnsureNetworkReadout(GameMenu menu)
@@ -214,11 +216,16 @@ namespace CloseTheDeal.Editor.UI
             // The readout hides its text's parent (the plate), so it lives on a holder above the plate: hidden, it can
             // still hear Show network stats come back on.
             RectTransform holder = Node(hud, ReadoutName);
-            Pin(holder, Vector2.up, new Vector2(24f, -90f), new Vector2(500f, 84f));
+            // Compact top-right diagnostics pill, shown only when Settings › Accessibility › Show network stats is on.
+            Pin(holder, Vector2.one, new Vector2(-16f, -16f), new Vector2(424f, 60f));
             var plate = Instance<RectTransform>(UiKitComponents.Plate, holder, "Plate");
             Stretch(plate);
-            TextMeshProUGUI text = Label(plate, "Text", 16f, 10f, 468f, 64f, string.Empty, Tokens.Caption, Tokens.Navy, TextAlignmentOptions.TopLeft, true);
-            text.fontSize = 15f;
+            StyleReadoutPlate(plate, Tokens);
+            TextMeshProUGUI text = Label(plate, "Text", 10f, 6f, 404f, 48f, string.Empty, Tokens.Caption, Tokens.Navy, TextAlignmentOptions.TopLeft, false);
+            text.fontSize = 9.8f;
+            text.enableAutoSizing = true;
+            text.fontSizeMin = 8f;
+            text.fontSizeMax = 9.8f;
             var readout = holder.gameObject.AddComponent<PredictionDebugHud>();
             Set(readout, "_text", text);
 
@@ -232,6 +239,22 @@ namespace CloseTheDeal.Editor.UI
             return true;
         }
 
+        internal static void StyleReadoutPlate(RectTransform plate, UiTokens tokens)
+        {
+            if (plate == null || tokens == null)
+                return;
+            foreach (string old in new[] { "Surface", "Shadow" })
+            {
+                Transform child = plate.Find(old);
+                if (child != null && child.TryGetComponent(out Image img))
+                    img.enabled = false;
+            }
+            OfficeHudArt.AeroGlassOn(plate, tokens, large: false, alpha: 0.94f);
+            Transform textChild = plate.Find("Text");
+            if (textChild != null)
+                textChild.SetAsLastSibling();
+        }
+
         const string MenuHintName = "KitMenuHint";
         const string ReadoutName = "KitNetworkReadout";
 
@@ -240,13 +263,6 @@ namespace CloseTheDeal.Editor.UI
             rect.anchorMin = rect.anchorMax = rect.pivot = corner;
             rect.anchoredPosition = offset;
             rect.sizeDelta = size;
-        }
-
-        static void SetLabelText(Transform under, string child, string text)
-        {
-            var label = under.Find(child)?.GetComponent<TMP_Text>();
-            if (label != null)
-                label.text = text;
         }
 
         static void SwitchOff(Transform hud, string name)
@@ -270,6 +286,8 @@ namespace CloseTheDeal.Editor.UI
                 Tokens = AssetDatabase.LoadAssetAtPath<UiTokens>(TokensPath);
             if (UiKitScreens.Canvas == null)
                 UiKitScreens.Canvas = AssetDatabase.LoadAssetAtPath<GameObject>(ScreenFolder + "/KitCanvas.prefab");
+            if (UiKitScreens.PartyLobby == null)
+                UiKitScreens.PartyLobby = AssetDatabase.LoadAssetAtPath<GameObject>(ScreenFolder + "/PartyLobbyScreen.prefab");
             if (UiKitComponents.Crosshair == null)
                 UiKitComponents.Crosshair = AssetDatabase.LoadAssetAtPath<GameObject>(KitFolder + "/Crosshair.prefab");
             if (UiKitComponents.KeyHint == null)
@@ -287,16 +305,34 @@ namespace CloseTheDeal.Editor.UI
 
         static bool RelinkMenu(UiRoot root, GameMenu menu)
         {
+            bool changed = false;
             var so = new SerializedObject(root);
-            if (so.FindProperty("_menu").objectReferenceValue != null)
+            if (so.FindProperty("_menu").objectReferenceValue == null)
             {
-                Debug.Log("[UI] The scene already has the UI kit; left it as it is.");
-                return false;
+                Set(root, "_menu", menu);
+                Debug.Log("[UI] Pointed the UI kit at the rebuilt game menu.");
+                changed = true;
             }
 
-            Set(root, "_menu", menu);
-            Debug.Log("[UI] Pointed the UI kit at the rebuilt game menu.");
-            return true;
+            if (so.FindProperty("_partyLobby").objectReferenceValue == null)
+            {
+                PartyLobbyScreen partyLobby = root.GetComponentInChildren<PartyLobbyScreen>(true);
+                if (partyLobby == null && UiKitScreens.PartyLobby != null)
+                {
+                    partyLobby = Instance<PartyLobbyScreen>(UiKitScreens.PartyLobby, root.transform, "PartyLobbyScreen");
+                    partyLobby.gameObject.SetActive(false);
+                }
+
+                if (partyLobby != null)
+                {
+                    Set(root, "_partyLobby", partyLobby);
+                    changed = true;
+                }
+            }
+
+            if (!changed)
+                Debug.Log("[UI] The scene already has the UI kit; left it as it is.");
+            return changed;
         }
 
         static bool EnsureCrosshair(GameMenu menu)

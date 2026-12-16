@@ -1,6 +1,6 @@
 # Glass
 
-**Status:** Current (visual sheen not judged in play; breaking verified in shooting lane self-check, on the host in KitOffice, and on the host on generated floors in FloorRace) · **Last updated:** 2026-11-28
+**Status:** Current (visual sheen not judged in play; breaking verified in shooting lane self-check, and on the host in KitOffice) · **Last updated:** 2026-12-16
 
 ## What the player sees
 
@@ -9,7 +9,7 @@ The streaks slide over the pane as the viewer walks past, the way a reflection w
 Nothing is actually reflected: the art bible rules out mirror glass because players have to read each other through two panes.
 
 **Glass breaks.** A bullet passes straight through a pane and shatters it on the way; a blast shatters every pane in its radius; a chair, a desk, or a thrown player that hits a pane fast enough goes through it and keeps most of its speed.
-A broken pane stays broken for the rest of the match and blocks nothing: people, bullets, and furniture all pass. A rematch (new towers) starts with every pane whole, on every machine.
+A broken pane stays broken for the rest of the match and blocks nothing: people, bullets, and furniture all pass. A rematch starts with every pane whole, on every machine.
 The building shell (slabs, sills, pillars, walls) never breaks.
 
 ## Breaking: who owns what (AGENTS.md §3)
@@ -17,13 +17,13 @@ The building shell (slabs, sills, pillars, walls) never breaks.
 | Thing | Owner | Synced | Rate |
 |---|---|---|---|
 | Which panes are broken | **Host.** Only the host decides a pane breaks | A set of pane numbers on the scene's `GlassRegistry` (`SyncHashSet<uint>`): ~5 B per break; full set to late joiners | Only when a pane breaks |
-| The panes themselves | Every machine, locally (scene objects, or generated floors built from the seed) | Nothing | Local only |
+| The panes themselves | Every machine, locally (scene objects, or built from the floor seed) | Nothing | Local only |
 | Shards | Every machine makes its own | Nothing, never networked | Local only |
 
-**Deterministic pane IDs (`GlassRegistry`):** Scene panes (outside `NetworkObject` roots) are numbered sequentially in scene order. Generated floors (`FloorRaceDirector.OnFloorBuilt`) are indexed on every machine after building using a 32-bit packed ID: bit 31 = `AgainstNormalBit` (shard flight direction), bit 30 = `FloorBit`, bits 22 to 29 = low 8 bits of the match seed, bits 12 to 21 = floor number (up to 1023), bits 0 to 11 = pane index on that floor (max 4096 panes/floor).
+**Deterministic pane IDs (`GlassRegistry`):** Scene panes (outside `NetworkObject` roots) are numbered sequentially in scene order. Procedural floors call `IndexFloor(floorRoot, floorNumber)` / `UnindexFloor(floorRoot)` using floor-scoped IDs (`floorNumber * 10000 + paneIndex`, bit 31 = `AgainstNormalBit` for shard flight direction). `GlassRegistry` tracks active procedural floors so `OnStartNetwork()` preserves any floor built earlier in scene-object startup order.
 
 - **Late joiners:** `OnStartClient` sets `_liveFromFrame = Time.frameCount + 1` and applies existing `_broken` entries with `live: false` so holes appear immediately without spawning bursts of old shards.
-- **Floor changes and rematches (`OnFloorTearingDown`):** When a generated floor is torn down (after a lift ride or on a rematch), every machine drops that floor's panes and local broken IDs at once, and the host removes that floor's entries from `_broken` so stale breaks never accumulate or leak onto a rebuilt floor.
+- **Rematches (`OnTowerCleared`):** When towers tear down for a rematch, the host clears `_broken` (resetting scene glass too) and every client drops tower IDs locally at once so re-built towers do not re-break stale IDs while the clear is in flight.
 - **Client prediction trade-off:** On a client, a pane disappears only when the host's sync arrives, so for a few tens of milliseconds its own body can still bump a pane the host has already broken.
 
 ## Architecture and design rationale
@@ -36,7 +36,7 @@ The building shell (slabs, sills, pillars, walls) never breaks.
   2. **The kit piece's collider.** Kit pieces keep colliders on separate `*_Collider` objects beside the drawn meshes, so `TakePieceColliders` looks up to three levels above the glass for a collider with no renderer that overlaps the glass's sheet. One that covers 90 % of the pane is taken alone (a partition's or curtain wall's whole-wall box, a guard's glass box, a stair guard's hull). Failing that, every collider lying at least half inside the pane is taken (the two panels either side of a glass door; the doorway stays open and the head rail stays solid). Anything else drawn in the same sheet (a frost band, the lift shaft's ribbon) breaks with the pane.
   3. **A fitted box**, if `SolidifyGlassWithoutCollider` is enabled, from drawn `renderer.bounds` for panes thinner than `MaxPaneThickness` (0.15 m), when the piece has no collider for its glass (the kit window, whose only collider is its sill). The thickness check skips curved meshes whose world-aligned box would fill the space they wrap, and reading `renderer.bounds` avoids mesh-collider issues after tower static merging.
 - A collider taken from another object gets a `GlassImpactRelay`, which passes physics hits on to the pane so a thrown body still breaks it.
-- **A scene needs a `GlassRegistry`** (a "Glass" object with a `NetworkObject`) or none of its glass can break. The shooting and integration lanes, KitOffice, and FloorRace have one.
+- **A scene needs a `GlassRegistry`** (a "Glass" object with a `NetworkObject`) or none of its glass can break. `FloorRace.unity`, `KitOffice.unity`, and `WeaponTest.unity` have one.
 - Glass under a spawned `NetworkObject` (such as a prop) is not supported because its ID would not be deterministic across machines.
 
 In KitOffice this makes 155 panes: glass, frost and header partitions, glass doors' side panels, curtain walls, windows, guards, stair guards and the lift shaft's glass wall. Fluted and louvre partitions use other materials and stay solid.
@@ -87,9 +87,10 @@ In KitOffice this makes 155 panes: glass, frost and header partitions, glass doo
 
 ## Known limitations
 
-- **Kit glass colliders are chosen or added at runtime.** Fitted axis-aligned boxes are exact for quarter-turn panes and slightly oversized for angled panes. Curved panes thicker than 0.15 m get neither a piece collider nor a fitted box (`Partition_Header_Curve_2m` / `Partition_Header_Curve_2x2` do not break). The lasting fix is authoring glass colliders during kit import.
+- Only panes placed in the scene are indexed. Indexing for buildings made at runtime went with the two-tower mode on 2026-11-22, so glass on the floor race's generated floors does not break ([FLOOR_GEN.md](FLOOR_GEN.md)); the pane-numbering and rematch notes above that mention towers describe that removed half.
+- **Kit glass colliders are chosen or added at runtime.** Fitted axis-aligned boxes are exact for quarter-turn panes and slightly oversized for angled panes. Curved panes thicker than 0.15 m get neither a piece collider nor a fitted box (`Partition_Header_Curve_2x2` does not break). The lasting fix is authoring glass colliders during kit import.
 - **A broken kit pane takes its frame's collision with it.** Most kit pieces have one box for frame and glass together, so once the pane breaks the frame is still drawn but blocks nothing: bullets and bodies pass through a curtain wall's mullions and a header partition's white band above 2.5 m. Guards with their own glass box (`Guard_Glass_*`) keep a solid shoe. The lasting fix is the same: a separate glass collider per piece at kit import.
-- **Not yet seen from a client in KitOffice or FloorRace.** The sync is the same set of pane numbers the lanes use; only the host was checked in both scenes.
+- **Not yet seen from a client in KitOffice.** The sync is the same set of pane numbers the lanes use; only the host was checked there.
 - **Whole-pane destruction only.** No partial holes or cracked states.
 - **Shards are flat squares that fall through floors.**
 - **Body break distance:** A body thrown from closer than ~1.3 m to a window hits the 0.6 m sill before reaching the glass (see [WEAPONS.md](WEAPONS.md)).

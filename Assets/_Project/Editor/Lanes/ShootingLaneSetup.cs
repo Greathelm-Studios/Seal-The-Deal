@@ -26,10 +26,9 @@ using Object = UnityEngine.Object;
 namespace CloseTheDeal.Editor.Lanes
 {
     /// <summary>Additive setup and Play Mode self-check for weapons, glass registry, and combat HUD.</summary>
-    public static class ShootingLaneSetup
+    public static partial class ShootingLaneSetup
     {
 
-        const string ScenePath = "Assets/_Project/Scenes/Lanes/Lane_Shooting.unity";
         const string PlayerPrefabPath = "Assets/_Project/Prefabs/Player.prefab";
         const string ChairPrefabPath = "Assets/_Project/Prefabs/Props/Chair.prefab";
         const string WeaponProfileFolder = "Assets/_Project/Profiles/Weapons";
@@ -44,7 +43,6 @@ namespace CloseTheDeal.Editor.Lanes
         const string WeaponAudioFolder = "Assets/_Project/Audio/Weapons";
         const string MixerPath = "Assets/_Project/Audio/UI/GameMixer.mixer";
         const string SfxGroup = "Master/SFX";
-        const string TestBlastPath = "Assets/_Project/Profiles/TestBlast.asset";
         const string KitGlassPath = "Assets/_Project/Art/Kit/Materials/Glass_Clear.mat";
         const string GreyboxGlassPath = "Assets/_Project/Floors/GreyboxGlass.mat";
         const string LaneGlassPath = GlassPrefabFolder + "/LaneGlass.mat";
@@ -74,7 +72,7 @@ namespace CloseTheDeal.Editor.Lanes
             EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
         }
 
-        static void EnsureCombatHud()
+        static void EnsureCombatHud(HudLookChoice look = HudLookChoice.Plate)
         {
             GameMenu menu = Object.FindAnyObjectByType<GameMenu>();
             Transform hud = menu != null ? menu.transform.Find("Hud") : null;
@@ -98,8 +96,15 @@ namespace CloseTheDeal.Editor.Lanes
 
             BuildHitMarker(root, tokens, so);
             BuildDamageMarks(root, so);
-            BuildWeaponColumn(root, tokens, so);
-            BuildDownCard(root, tokens, plate, so);
+            if (look == HudLookChoice.Office)
+            {
+                BuildOfficeHud(root, tokens, so);
+            }
+            else
+            {
+                BuildWeaponColumn(root, tokens, so);
+                BuildDownCard(root, tokens, plate, so);
+            }
             so.ApplyModifiedPropertiesWithoutUndo();
             Debug.Log("[Shooting Lane] Added the combat HUD under the game menu's Hud.");
         }
@@ -253,18 +258,27 @@ namespace CloseTheDeal.Editor.Lanes
 
         static void BuildDownCard(RectTransform root, UiTokens tokens, GameObject plate, SerializedObject so)
         {
-            var mid = new Vector2(0.5f, 0.5f);
-            RectTransform card = PlateAt(root, plate, "DownCard", mid, mid, new Vector2(0f, 150f), new Vector2(460f, 150f));
+            // One row in the lower centre, above the match notice line and clear of the crosshair and the top-left floor block:
+            // who and how, where you come back, the count on the right.
+            var bottom = new Vector2(0.5f, 0f);
+            const float width = 560f, height = 76f, countWidth = 76f;
+            RectTransform card = PlateAt(root, plate, "DownCard", bottom, bottom, new Vector2(0f, 196f), new Vector2(width, height));
             var group = card.gameObject.AddComponent<CanvasGroup>();
             group.blocksRaycasts = false;
             group.interactable = false;
-            TMP_Text title = HudText(card, "Title", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -18f), new Vector2(420f, 28f), tokens.Section, tokens.Navy, TextAlignmentOptions.Center, "YOU HAVE BEEN LET GO");
-            TMP_Text line = HudText(card, "Line", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -50f), new Vector2(420f, 22f), tokens.Caption, tokens.Ink3, TextAlignmentOptions.Center, "BACK ON THIS FLOOR IN");
+            var left = new Vector2(0f, 1f);
+            TMP_Text title = HudText(card, "Title", left, left, new Vector2(20f, -12f), new Vector2(width - countWidth - 36f, 28f), tokens.Section, tokens.Navy, TextAlignmentOptions.MidlineLeft, "YOU HAVE BEEN LET GO");
+            TMP_Text line = HudText(card, "Line", left, left, new Vector2(20f, -42f), new Vector2(width - countWidth - 36f, 22f), tokens.Caption, tokens.Ink3, TextAlignmentOptions.MidlineLeft, "BACK ON THIS FLOOR IN");
             line.fontSize = Mathf.Max(line.fontSize, MinHudCaption);
+            // Kill titles carry a name ("SHOWN THE WINDOW BY ..."): shrink to fit rather than cut the name off.
+            title.enableAutoSizing = true;
+            title.fontSizeMin = MinHudCaption;
+            title.fontSizeMax = title.fontSize;
             so.FindProperty("_downTitle").objectReferenceValue = title;
             so.FindProperty("_downLine").objectReferenceValue = line;
-            TMP_Text count = HudText(card, "Count", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(200f, 74f), tokens.Heading, tokens.Navy, TextAlignmentOptions.Center, "5");
-            count.fontSize = 56f;
+            var right = new Vector2(1f, 0.5f);
+            TMP_Text count = HudText(card, "Count", right, right, new Vector2(-16f, 0f), new Vector2(countWidth, 64f), tokens.Heading, tokens.Navy, TextAlignmentOptions.Center, "5");
+            count.fontSize = 44f;
             Unclipped(count);
             so.FindProperty("_downGroup").objectReferenceValue = group;
             so.FindProperty("_downCount").objectReferenceValue = count;
@@ -301,16 +315,6 @@ namespace CloseTheDeal.Editor.Lanes
         static readonly Vector3 SpawnB = new(2f, SlabTop + 0.1f, -9f);
 
         // Menu: set up
-
-        [MenuItem("Seal the Deal/Lanes/Set Up Shooting")]
-        public static void SetUp()
-        {
-            LaneAssets assets = EnsureAssets();
-            PatchPlayerPrefab(assets);
-            BuildScene(assets);
-            AssetDatabase.SaveAssets();
-            Debug.Log("[Shooting Lane] Set up: assets, Player.prefab and " + ScenePath + ".");
-        }
 
         /// <summary>Gives the open scene what guns and glass need to work in it. Adds only what is missing; the scene is left unsaved for whoever ran it to review.</summary>
         [MenuItem("Seal the Deal/Lanes/Add Shooting To Open Scene")]
@@ -353,11 +357,9 @@ namespace CloseTheDeal.Editor.Lanes
                     ?? EnsureMaterial(LaneGlassPath, "Universal Render Pipeline/Lit", new Color(0.65f, 0.85f, 0.95f, 0.25f), true)
             };
 
-            LineRenderer tracer = EnsureTracerPrefab(tracerMaterial);
             GameObject pistolView = EnsureGunView(WeaponPrefabFolder + "/Pistol_View.prefab", false, metal, flash);
             GameObject rifleView = EnsureGunView(WeaponPrefabFolder + "/AR15_View.prefab", true, metal, flash);
             ParticleSystem shards = EnsureShardPrefab(shardMaterial);
-            ParticleSystem impact = EnsureImpactPrefab(flash);
 
             assets.Pistol = EnsureWeapon(PistolPath, w =>
             {
@@ -388,7 +390,6 @@ namespace CloseTheDeal.Editor.Lanes
                 w.ShoveLift = 0.55f;
                 w.ViewPrefab = pistolView;
                 w.ViewOffset = new Vector3(0.2f, -0.17f, 0.42f);
-                w.TracerPrefab = tracer;
                 w.TracerSeconds = 0.08f;
                 PistolFeel(w);
             });
@@ -422,13 +423,9 @@ namespace CloseTheDeal.Editor.Lanes
                 w.ShoveLift = 0.55f;
                 w.ViewPrefab = rifleView;
                 w.ViewOffset = new Vector3(0.18f, -0.2f, 0.32f);
-                w.TracerPrefab = tracer;
                 w.TracerSeconds = 0.07f;
                 RifleFeel(w);
             });
-
-            FillIfEmpty(assets.Pistol, impact);
-            FillIfEmpty(assets.Rifle, impact);
 
             assets.Catalog = EnsureCatalog(assets.Pistol, assets.Rifle);
             assets.Glass = EnsureGlassProfile(shards, assets.PaneMaterial);
@@ -468,15 +465,6 @@ namespace CloseTheDeal.Editor.Lanes
             w.ViewTwist = 1.5f;
             w.ViewRecoverySeconds = 0.12f;
             w.FlashSeconds = 0.03f;
-        }
-
-        static void FillIfEmpty(WeaponDefinition weapon, ParticleSystem impact)
-        {
-            if (weapon == null || weapon.ImpactEffect != null || impact == null)
-                return;
-
-            weapon.ImpactEffect = impact;
-            EditorUtility.SetDirty(weapon);
         }
 
         static Vector2[] RiflePattern()
@@ -644,24 +632,6 @@ namespace CloseTheDeal.Editor.Lanes
             return material;
         }
 
-        static LineRenderer EnsureTracerPrefab(Material material)
-        {
-            string path = WeaponPrefabFolder + "/Tracer.prefab";
-            if (!GeneratedAssetGuard.MayOverwrite(path))
-                return AssetDatabase.LoadAssetAtPath<LineRenderer>(path);
-
-            var go = new GameObject("Tracer");
-            var line = go.AddComponent<LineRenderer>();
-            line.sharedMaterial = material;
-            line.positionCount = 2;
-            line.useWorldSpace = true;
-            line.widthMultiplier = 0.035f;
-            line.numCapVertices = 2;
-            line.shadowCastingMode = ShadowCastingMode.Off;
-            line.receiveShadows = false;
-            return SavePrefab(go, path).GetComponent<LineRenderer>();
-        }
-
         static GameObject EnsureGunView(string path, bool rifle, Material metal, Material flashMaterial)
         {
             if (!GeneratedAssetGuard.MayOverwrite(path))
@@ -776,50 +746,6 @@ namespace CloseTheDeal.Editor.Lanes
             renderer.renderMode = ParticleSystemRenderMode.Mesh;
             renderer.mesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
             renderer.alignment = ParticleSystemRenderSpace.World;
-            renderer.sharedMaterial = material;
-            renderer.shadowCastingMode = ShadowCastingMode.Off;
-
-            return SavePrefab(go, path).GetComponent<ParticleSystem>();
-        }
-
-        static ParticleSystem EnsureImpactPrefab(Material material)
-        {
-            string path = WeaponPrefabFolder + "/ImpactSparks.prefab";
-            if (!GeneratedAssetGuard.MayOverwrite(path))
-                return AssetDatabase.LoadAssetAtPath<ParticleSystem>(path);
-
-            var go = new GameObject("ImpactSparks");
-            var system = go.AddComponent<ParticleSystem>();
-
-            ParticleSystem.MainModule main = system.main;
-            main.playOnAwake = false;
-            main.loop = false;
-            main.duration = 0.4f;
-            main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.18f, 0.35f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.015f, 0.035f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(3f, 9f);
-            main.gravityModifier = 1.5f;
-            main.maxParticles = 40;
-
-            ParticleSystem.EmissionModule emission = system.emission;
-            emission.rateOverTime = 0f;
-            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 12) });
-
-            ParticleSystem.ShapeModule shape = system.shape;
-            shape.enabled = true;
-            shape.shapeType = ParticleSystemShapeType.Cone;
-            shape.angle = 45f;
-            shape.radius = 0.01f;
-
-            ParticleSystem.SizeOverLifetimeModule size = system.sizeOverLifetime;
-            size.enabled = true;
-            size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0f));
-
-            var renderer = go.GetComponent<ParticleSystemRenderer>();
-            renderer.renderMode = ParticleSystemRenderMode.Stretch;
-            renderer.lengthScale = 4f;
-            renderer.velocityScale = 0.02f;
             renderer.sharedMaterial = material;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
 
@@ -960,74 +886,6 @@ namespace CloseTheDeal.Editor.Lanes
             }
 
             return null;
-        }
-
-        static void BuildScene(LaneAssets assets)
-        {
-            bool exists = File.Exists(ScenePath);
-            if (exists && !Application.isBatchMode && !EditorUtility.DisplayDialog("Rebuild the shooting test scene?",
-                    ScenePath + " already exists. Rebuilding replaces everything in it. Assets and Player.prefab are already up to date either way.", "Rebuild", "Keep it"))
-            {
-                Debug.Log("[Shooting Lane] Kept the existing " + ScenePath + ".");
-                return;
-            }
-
-            EnsureFolder(Path.GetDirectoryName(ScenePath).Replace('\\', '/'));
-            if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
-            {
-                Debug.Log("[Shooting Lane] Kept the open scene; the test scene was not rebuilt.");
-                return;
-            }
-
-            var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
-            // Opening a new scene unloads assets nothing references yet, which leaves the ones in hand dead; load them again.
-            assets = ReloadAssets();
-
-            var range = new GameObject("Range");
-            Box(range.transform, "Street", new Vector3(0f, -0.1f, 0f), new Vector3(60f, 0.2f, 50f), null);
-            BuildOffice(range.transform, "Near office", -1f, assets, true);
-            BuildOffice(range.transform, "Far office", 1f, assets, false);
-
-            // A glass-room wall and a chair to throw through it.
-            GameObject partition = Box(range.transform, "Glass room wall", new Vector3(3f, SlabTop + 1.2f, -11.5f), new Vector3(PaneThickness, 2.4f, 3f), assets.PaneMaterial);
-            partition.AddComponent<GlassPane>();
-            PlaceChair(new Vector3(5f, SlabTop + 0.05f, -11.5f));
-
-            var dummies = new GameObject("Dummies");
-            Dummy(dummies.transform, "Dummy Far 1", new Vector3(-6f, SlabTop, 9f), 180f, assets.DummyMaterial);
-            Dummy(dummies.transform, "Dummy Far 2", new Vector3(-2f, SlabTop, 8f), 180f, assets.DummyMaterial);
-            Dummy(dummies.transform, "Dummy Far 3", new Vector3(2f, SlabTop, 10f), 180f, assets.DummyMaterial);
-            Dummy(dummies.transform, "Dummy Far 4", new Vector3(6f, SlabTop, 7f), 180f, assets.DummyMaterial);
-            Dummy(dummies.transform, "Dummy Near", new Vector3(-5f, SlabTop, -13f), 0f, assets.DummyMaterial);
-
-            // Two that run along the far roof: one at the sprint speed, one at twice it for slides and jump chains.
-            float roof = SlabTop + CeilingHeight + 0.3f;
-            Runner(dummies.transform, "Runner Sprint", new Vector3(-6f, roof, 10f), SprintSpeed, assets.DummyMaterial);
-            Runner(dummies.transform, "Runner Fast", new Vector3(-6f, roof, 13f), SprintSpeed * 2f, assets.DummyMaterial);
-            Runner(dummies.transform, "Runner Top Speed", new Vector3(-6f, roof, 15f), TopSpeed, assets.DummyMaterial);
-
-            GreyboxSceneSetup.EnsurePlayRig(SpawnA, SpawnB);
-            EnsureSceneObjects(assets);
-            EnsureCombatHud();
-
-            AssignSceneIds(scene);
-            EditorSceneManager.SaveScene(scene, ScenePath);
-            Debug.Log("[Shooting Lane] Wrote " + ScenePath);
-        }
-
-        static void AssignSceneIds(UnityEngine.SceneManagement.Scene scene)
-        {
-            MethodInfo create = typeof(NetworkObject).GetMethod("CreateSceneId", BindingFlags.Static | BindingFlags.NonPublic,
-                null, new[] { typeof(UnityEngine.SceneManagement.Scene), typeof(bool), typeof(int).MakeByRefType() }, null);
-            if (create == null)
-            {
-                Debug.LogError("[Shooting Lane] FishNet's scene id step has moved; run Fish-Networking > Utility > Reserialize NetworkObjects > Reserialize Scenes on " + ScenePath + ".");
-                return;
-            }
-
-            var args = new object[] { scene, true, 0 };
-            create.Invoke(null, args);
-            Debug.Log($"[Shooting Lane] Gave {args[2]} networked objects in the test scene their ids.");
         }
 
         static void BuildOffice(Transform parent, string name, float side, LaneAssets assets, bool explicitPanes)
@@ -1213,24 +1071,11 @@ namespace CloseTheDeal.Editor.Lanes
         static int _panesBroken, _deaths, _respawns;
         static float _lastHitDamage;
 
-        [MenuItem("Seal the Deal/Lanes/Run Shooting Self-Check (host only)")]
-        static void SelfCheckFromMenu()
-        {
-            StartSelfCheck("host", Path.Combine(Directory.GetCurrentDirectory(), "Temp", "ShootingSelfCheck"), false, false, ScenePath);
-        }
-
         public static void SelfCheckFromCommandLine()
         {
             string role = Arg("-laneRole") ?? "host";
             string output = Arg("-laneOut") ?? Path.Combine(Directory.GetCurrentDirectory(), "Temp", "ShootingSelfCheck");
-            StartSelfCheck(role, output, HasFlag("-laneWithClient"), true, Arg("-laneScene") ?? ScenePath);
-        }
-
-        /// <summary>Runs Set Up from the command line and quits, so a headless run can build the lane before checking it.</summary>
-        public static void SetUpFromCommandLine()
-        {
-            SetUp();
-            EditorApplication.Exit(0);
+            StartSelfCheck(role, output, HasFlag("-laneWithClient"), true, Arg("-laneScene") ?? CloseTheDeal.Editor.FloorRace.FloorRaceSceneSetup.ScenePath);
         }
 
         static void StartSelfCheck(string role, string output, bool withClient, bool exitWhenDone, string scenePath)
@@ -1400,7 +1245,6 @@ namespace CloseTheDeal.Editor.Lanes
             yield return MovingTargetCheck(s.Holder, 9);
             yield return PatternCheck(s);
             yield return MenuGateCheck(s.Holder);
-            yield return BlastCheck(s);
             yield return ChairCheck(s.Glass);
             yield return AllocationCheck(s.Holder, new Vector3(-2f, SlabTop + 1.5f, 16f));
 
@@ -1716,16 +1560,6 @@ namespace CloseTheDeal.Editor.Lanes
             yield break;
         }
 
-        static IEnumerator BlastCheck(Subject s)
-        {
-            var blast = AssetDatabase.LoadAssetAtPath<BlastProfile>(TestBlastPath);
-            int brokenBefore = s.Glass.BrokenCount;
-            Knockback.Explode(new Vector3(6f, SlabTop + 1.5f, WindowZ + 1f), blast, 1 << PlayerLayer, 1 << GreyboxSceneSetup.PropLayer, BlastBuffer);
-            yield return Frames(3);
-            Capture("06_blast_broke_glass");
-            Check("a blast breaks the glass in its radius", s.Glass.BrokenCount > brokenBefore, $"broken {brokenBefore} -> {s.Glass.BrokenCount} (blast radius {blast.Radius} m, 1 m behind a far pane)");
-        }
-
         static IEnumerator MenuGateCheck(WeaponHolder holder)
         {
             Mouse mouse = Mouse.current ?? InputSystem.AddDevice<Mouse>();
@@ -2004,7 +1838,7 @@ namespace CloseTheDeal.Editor.Lanes
             Check("late joiner sees the dummies as the host has them", DummyStates() == dummiesAtLeave, $"{DummyStates()}");
         }
 
-        static readonly Vector2Int[] HudSizes = { new(1920, 1080), new(1280, 720) };
+        static readonly Vector2Int[] HudSizes = { new(1920, 1080), new(1280, 720), new(2560, 1080) };
 
         static IEnumerator HudRoutine()
         {
@@ -2040,13 +1874,30 @@ namespace CloseTheDeal.Editor.Lanes
             UiSound.Played += e => { if (e == UiSoundEvent.HitMarker || e == UiSoundEvent.HitMarkerHead || e == UiSoundEvent.KillConfirm || e == UiSoundEvent.CountdownTick) sounds++; };
 
             HudShot("01_idle");
+            // A scene with a match (the floor race) shows its HUD only once the host starts it.
+            var match = Object.FindAnyObjectByType<CloseTheDeal.MatchMode.MatchDirector>();
+            if (match != null && match.CanHostStart)
+            {
+                match.HostStart();
+                yield return Until(() => match.Phase == CloseTheDeal.MatchMode.MatchPhase.Running, 30f, "the match running");
+                var briefMemo = Object.FindAnyObjectByType<CloseTheDeal.FloorRace.FloorRaceMemo>(FindObjectsInactive.Include);
+                if (briefMemo != null)
+                    yield return OfficeBrief(briefMemo);
+                yield return Seconds(4f);
+                HudShot("01b_match_running");
+            }
+
             Health target = Object.FindObjectsByType<Health>(FindObjectsSortMode.None).FirstOrDefault(h => h.GetComponent<PlayerMotor>() == null && h.GetComponent<MovingTarget>() == null);
             if (target != null && s.Holder.WeaponInSlot(0) != null)
                 yield return HudShootingStates(s, target);
             else
-                Log("NOTE  no target dummy in this scene: hit marker, kill, reload and empty states are captured in Lane_Shooting.");
+                Log("NOTE  no target dummy in this scene: hit marker, kill, reload and empty states are skipped.");
 
-            yield return HudHurtAndDownStates(s);
+            var memo = Object.FindAnyObjectByType<CloseTheDeal.FloorRace.FloorRaceMemo>(FindObjectsInactive.Include);
+            if (memo != null)
+                yield return OfficeHudStates(s, hud, memo, match);
+            else
+                yield return HudHurtAndDownStates(s);
             Check("the HUD's sounds were asked for", sounds > 0, $"{sounds} hit, kill or countdown sounds requested");
         }
 
@@ -2125,6 +1976,14 @@ namespace CloseTheDeal.Editor.Lanes
             if (canvas == null || camera == null)
                 return;
 
+            // The scene with no HUD, for motion mockups: an overlay canvas is not part of camera.Render.
+            if (canvas.renderMode == RenderMode.ScreenSpaceOverlay)
+            {
+                byte[] plate = Render(camera, 1920, 1080, false);
+                if (plate != null)
+                    File.WriteAllBytes(Path.Combine(_out, $"plate_{name}_1080p.png"), plate);
+            }
+
             RenderMode mode = canvas.renderMode;
             Camera previousCamera = canvas.worldCamera;
             float plane = canvas.planeDistance;
@@ -2147,7 +2006,8 @@ namespace CloseTheDeal.Editor.Lanes
                 camera.targetTexture = previousTarget;
                 RenderTexture.active = previousActive;
                 RenderTexture.ReleaseTemporary(target);
-                File.WriteAllBytes(Path.Combine(_out, $"hud_{name}_{size.y}p.png"), image.EncodeToPNG());
+                string sizeName = size.x * 9 == size.y * 16 ? $"{size.y}p" : $"{size.x}x{size.y}";
+                File.WriteAllBytes(Path.Combine(_out, $"hud_{name}_{sizeName}.png"), image.EncodeToPNG());
                 Object.DestroyImmediate(image);
             }
 
@@ -2391,7 +2251,7 @@ namespace CloseTheDeal.Editor.Lanes
                 return;
 
             _lastClipGameFrame = Time.frameCount;
-            byte[] jpg = Render(_clipCamera != null ? _clipCamera : Camera.main, 960, 540, true);
+            byte[] jpg = _role == "hud" && _clipCamera == null ? RenderWithHud(Camera.main, 960, 540) : Render(_clipCamera != null ? _clipCamera : Camera.main, 960, 540, true);
             if (jpg != null)
                 File.WriteAllBytes(Path.Combine(_out, _clipName, $"{_clipFrame++:0000}_{Time.time:0000.000}.jpg"), jpg);
         }

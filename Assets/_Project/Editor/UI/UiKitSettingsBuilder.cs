@@ -40,8 +40,8 @@ namespace CloseTheDeal.Editor.UI
             Box(head, "CrumbBullet", 96f, 34f, 8f, 8f, t.Black);
             TextMeshProUGUI crumb = Label(head, "Breadcrumb", 116f, 26f, 900f, 28f, "SEAL THE DEAL · SETTINGS", t.Micro, t.Ink2);
             crumb.fontSize = t.Body.Size;
-            Label(head, "Heading", 96f, 78f, 900f, 56f, "SETTINGS", t.Heading, t.Navy);
-            Label(head, "Subline", 96f, 134f, 900f, 28f, "PLAYER PREFERENCES · KEPT ON THIS PC", t.Micro, t.Ink2).fontSize = t.Body.Size;
+            Label(head, "Heading", 96f, 66f, 900f, 76f, "SETTINGS", t.Heading, t.Navy);
+            Label(head, "Subline", 96f, 140f, 900f, 28f, "PLAYER PREFERENCES · KEPT ON THIS PC", t.Micro, t.Ink2).fontSize = t.Body.Size;
 
             RectTransform tabsLine = RevealLine(frame, "Tabs");
             reveal.Add(tabsLine.GetComponent<CanvasGroup>());
@@ -72,6 +72,10 @@ namespace CloseTheDeal.Editor.UI
             ((RectTransform)back.transform).sizeDelta = new Vector2(140f, t.SecondaryHeight);
             SetLabel(back, "Back");
             back.Description = "Return to the previous menu. Your settings are saved.";
+            var licences = Place<UiButton>(UiKitComponents.Secondary, footer, "Licences", 1624f, 892f);
+            ((RectTransform)licences.transform).sizeDelta = new Vector2(200f, t.SecondaryHeight);
+            SetLabel(licences, "Licences");
+            licences.Description = "Third-party software licences included with Seal the Deal.";
             UiKitScreens.Hint(footer, "PreviousTabHint", 1424f, 972f, string.Empty, keyboard: "Q", padControl: "leftShoulder", width: 60f);
             UiKitScreens.Hint(footer, "NextTabHint", 1484f, 972f, "Switch tab", keyboard: "E", padControl: "rightShoulder", width: 180f);
             UiKitScreens.Hint(footer, "BackHint", 1688f, 972f, "Back", "UI/Cancel", width: 120f);
@@ -93,6 +97,8 @@ namespace CloseTheDeal.Editor.UI
             SetArray(tabPages, "_pages", pages);
             Set(tabPages, "_rule", rule);
 
+            GameObject licencesPanel = BuildLicencesPanel(frame, out TMP_Text licencesBody, out ScrollRect licencesScroll, out UiButton licencesClose);
+
             var screen = root.gameObject.AddComponent<SettingsScreen>();
             WireScreen(screen, frame, reveal, tabs[0]);
             Set(screen, "_tabs", tabPages);
@@ -105,7 +111,59 @@ namespace CloseTheDeal.Editor.UI
             Set(screen, "_changes", changes.GetComponent<CanvasGroup>());
             Set(screen, "_changesHeading", changesHeading);
             Set(screen, "_changesBody", changesBody);
+            Set(screen, "_licences", licences);
+            Set(screen, "_licencesPanel", licencesPanel);
+            Set(screen, "_licencesBody", licencesBody);
+            Set(screen, "_licencesScroll", licencesScroll);
+            Set(screen, "_licencesClose", licencesClose);
             return root.gameObject;
+        }
+
+        static GameObject BuildLicencesPanel(RectTransform frame, out TMP_Text body, out ScrollRect scroll, out UiButton close)
+        {
+            UiTokens t = Tokens;
+            RectTransform overlay = Fill(frame, "LicencesOverlay");
+            Img(overlay, UiKitArt.White, UiTokens.WithAlpha(t.Paper, 0.96f));
+
+            RectTransform card = At(overlay, "LicencesCard", 192f, 120f, 1536f, 840f);
+            Img(card, UiKitArt.White, t.Paper);
+            Box(card, "Outline", 0f, 0f, 1536f, 840f, t.Hair, UiKitArt.Outline1);
+
+            Box(card, "Bullet", 48f, 44f, 8f, 8f, t.Black);
+            Label(card, "Heading", 64f, 36f, 900f, 28f, "THIRD-PARTY LICENCES", t.Caption, t.Navy);
+            Box(card, "Rule", 48f, 76f, 1440f, 1f, t.Hair);
+
+            RectTransform viewport = At(card, "Viewport", 48f, 96f, 1440f, 648f);
+            viewport.gameObject.AddComponent<RectMask2D>();
+            Img(viewport, UiKitArt.White, UiTokens.WithAlpha(t.Paper, 0.01f));
+
+            RectTransform content = At(viewport, "Content", 0f, 0f, 1424f, 648f);
+            content.pivot = new Vector2(0f, 1f);
+            var layout = content.gameObject.AddComponent<VerticalLayoutGroup>();
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+            var fitter = content.gameObject.AddComponent<ContentSizeFitter>();
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            body = Label(content, "Body", 0f, 0f, 1424f, 648f, string.Empty, t.Body, t.Ink2, TextAlignmentOptions.TopLeft, true);
+
+            scroll = viewport.gameObject.AddComponent<ScrollRect>();
+            scroll.viewport = viewport;
+            scroll.content = content;
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 36f;
+
+            close = Place<UiButton>(UiKitComponents.Secondary, card, "Close", 48f, 768f);
+            ((RectTransform)close.transform).sizeDelta = new Vector2(160f, t.SecondaryHeight);
+            SetLabel(close, "Close");
+            close.Description = "Close the third-party licences notice.";
+
+            overlay.gameObject.SetActive(false);
+            return overlay.gameObject;
         }
 
         static UiButton[] TabBar(RectTransform parent, out RectTransform rule)
@@ -119,9 +177,9 @@ namespace CloseTheDeal.Editor.UI
                 "Volume for each part of the game's sound.",
                 "Motion, the crosshair and the network readout.",
             };
-            UiKitScreens.Hint(parent, "PreviousTab", 96f, 172f, string.Empty, keyboard: "Q", padControl: "leftShoulder", width: 48f);
+            UiKitScreens.Hint(parent, "PreviousTab", 96f, 180f, string.Empty, keyboard: "Q", padControl: "leftShoulder", width: 48f);
             const float barLeft = 216f; // leave room between the shoulder keycap and the focus chevrons
-            RectTransform bar = At(parent, "TabBar", barLeft, 164f, 4 * 236f, t.SecondaryHeight);
+            RectTransform bar = At(parent, "TabBar", barLeft, 172f, 4 * 236f, t.SecondaryHeight);
             var tabs = new UiButton[names.Length];
             for (int i = 0; i < names.Length; i++)
             {
@@ -141,8 +199,8 @@ namespace CloseTheDeal.Editor.UI
                 };
             }
 
-            UiKitScreens.Hint(parent, "NextTab", barLeft + 4 * 236f + 8f, 172f, string.Empty, keyboard: "E", padControl: "rightShoulder", width: 64f);
-            Box(parent, "TabHairline", 96f, 220f, 1120f, 1f, t.Hair);
+            UiKitScreens.Hint(parent, "NextTab", barLeft + 4 * 236f + 8f, 180f, string.Empty, keyboard: "E", padControl: "rightShoulder", width: 64f);
+            Box(parent, "TabHairline", 96f, 228f, 1120f, 1f, t.Hair);
             rule = Node(bar, "Rule");
             rule.anchorMin = rule.anchorMax = new Vector2(0f, 1f);
             rule.pivot = new Vector2(0f, 1f);
@@ -281,7 +339,8 @@ namespace CloseTheDeal.Editor.UI
             Box(row, "Hairline", 0f, height - 1f, 1120f, 1f, t.Hair);
 
             RectTransform capRoot = At(row, "KeyCap", 724f, 3f, 160f, 34f);
-            Img(capRoot, UiKitArt.Outline1, t.Navy);
+            Img(capRoot, UiKitArt.Round8, new Color(0.95f, 0.96f, 0.98f, 1f));
+            Box(capRoot, "Border", 0f, 0f, 160f, 34f, t.Hair, UiKitArt.Ring8);
             TextMeshProUGUI cap = Text(Fill(capRoot, "Key"), "—", t.Label, t.Navy, TextAlignmentOptions.Center);
 
             var button = Instance<UiButton>(UiKitComponents.Secondary, row, "KeyButton");
@@ -296,7 +355,8 @@ namespace CloseTheDeal.Editor.UI
             EditorUtility.SetDirty(button);
 
             RectTransform padRoot = At(row, "PadCap", 964f, 3f, 72f, 34f);
-            Img(padRoot, UiKitArt.Outline1, t.Navy);
+            Img(padRoot, UiKitArt.Round8, new Color(0.95f, 0.96f, 0.98f, 1f));
+            Box(padRoot, "Border", 0f, 0f, 72f, 34f, t.Hair, UiKitArt.Ring8);
             TextMeshProUGUI pad = Text(Fill(padRoot, "Pad"), "—", t.Label, t.Navy, TextAlignmentOptions.Center);
             y += height;
 

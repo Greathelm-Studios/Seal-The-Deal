@@ -1,10 +1,10 @@
 # Voice
 
-**Status:** Target (runs for one player and the first version was heard by Harvey; **the Opus and RNNoise version has not been listened to, and nothing has been tried with two players**) · **Last updated:** 2026-11-21
+**Status:** Target (runs for one player and the first version was heard by Harvey; **the Opus and RNNoise version has not been listened to, and nothing has been tried with two players**) · **Last updated:** 2026-12-15
 
 ## What the player hears
 
-Players talk to each other by voice, and a voice comes from the speaker's head. It is at full volume within 3 m, fades in a straight line and is gone at 24 m, and pans left and right as the speaker moves. Both teams hear each other: there are no team channels. The settings screen's **Voice** slider sets how loud everyone is.
+Players talk to each other by voice, and a voice comes from the speaker's head. It is at full volume within 3 m, fades in a straight line and is gone at 24 m, and pans left and right as the speaker moves. Both teams hear each other: there are no team channels. Dead players are muted until they respawn, while still hearing nearby living players. The settings screen's **Voice** slider sets how loud everyone is.
 
 The microphone is open from the start and sends only when the player is speaking. **V** mutes and unmutes it. In push-to-talk mode the microphone is open only while **V** is held. V can be rebound under Settings, Controls (**Mute / Push to talk**).
 
@@ -26,13 +26,13 @@ The capture, packets, proximity relay, and playback are Seal the Deal's own code
 | Thing | Owner |
 |---|---|
 | Recording, cleaning and compressing a player's voice | That player's machine |
-| Who hears a voice | **Host.** Passes a voice on only to players whose body is within 28 m of the speaker's body (and caps each sender at 8,000 bytes/s) |
+| Who hears a voice | **Host.** Drops frames from dead speakers (`Health.IsDead`) and passes living voices on only to players whose body is within 28 m of the speaker's body (and caps each sender at 8,000 bytes/s) |
 | Where a voice plays from, and its fade | Each listening machine, from the speaker's body |
 | Microphone, mode, noise suppression and mute | The speaker's machine only (`PlayerPrefs`), never sent |
 
 Why the host decides who hears: in a host-authoritative game, sending every voice to every client would let a modified client listen across the whole map regardless of its local volume curve. The 28 m `RelayRange` gives 4 m of margin outside the 24 m `HearRange` so sound is already arriving when a listener steps into fade range.
 
-Nothing is predicted or reconciled and no gameplay reads voice. A player with no body (not yet spawned) is not heard and hears nobody.
+Nothing is predicted or reconciled and no gameplay reads voice. A player with no body (not yet spawned) is not heard and hears nobody. Dead players are muted on both client (no upload, `MicOpen` and `Transmitting` read false) and host (`OnFrame` drops frames from `Health.IsDead` speakers) until they respawn, while still receiving nearby living voices.
 
 ## Architecture and rationale
 
@@ -42,7 +42,7 @@ Nothing is predicted or reconciled and no gameplay reads voice. A player with no
 
 ### Microphone capture, resampling, and continuous cleaning
 
-1. **Continuous recording:** While connected (and mode is not `Off`) or during the mic test, `VoiceChat` keeps `Microphone.Start` running continuously and discards frames when muted or idle. Starting a Unity microphone recording on demand takes a noticeable moment, which would swallow the first word after a push-to-talk press.
+1. **Continuous recording:** While connected (and mode is not `Off`) or during the mic test, `VoiceChat` keeps `Microphone.Start` running continuously and discards frames when muted, idle, or dead (`Health.IsDead`). Starting a Unity microphone recording on demand takes a noticeable moment, which would swallow the first word after a push-to-talk press or respawn. The title-screen mic test (`HearSelf`) keeps working when no player body or `Health` exists.
 2. **Stall recovery:** If a frame stall causes more than half of the 1 s looping buffer to accumulate, `VoiceChat` skips ahead to the newest 20 ms frame so delayed audio never builds up.
 3. **Downmix and continuous resampling:** `VoiceChat` targets 48 kHz (`SampleRate = 48000`, 20 ms = 960 samples). Multi-channel mics are averaged to mono, and devices that do not run at 48 kHz are linearly resampled to 48 kHz while carrying the previous frame's final sample across boundaries (`_prevMicSample`).
 4. **Continuous RNNoise cleaning:** `VoiceCleaner` (64-bit Windows native `rnnoise.dll`) processes 10 ms (480-sample) chunks scaled to 16-bit PCM range (`32768f`). It runs even when nothing will be sent so RNNoise continuously adapts to room noise rather than starting deaf on every press.
@@ -52,7 +52,7 @@ Nothing is predicted or reconciled and no gameplay reads voice. A player with no
 ### Host relay and packet loss recovery
 
 1. Each `VoiceFrame` (unreliable) begins with a 2-byte wrapping 16-bit sequence number followed by one Opus packet (~82 bytes, ~50/s = ~4.1 KB/s while speaking).
-2. On the host, `OnFrame` validates packet size (`<= MaxPacketBytes` 400), refills the sender's lazy token bucket (`BytesPerSecondCap = 8000` bytes/s), and broadcasts a single `VoiceRelay` (speaker client id + bytes) to authenticated players within `RelayRange` (28 m) whose body exists.
+2. On the host, `OnFrame` validates packet size (`<= MaxPacketBytes` 400), refills the sender's lazy token bucket (`BytesPerSecondCap = 8000` bytes/s), drops frames if the speaker has no body or `Health.IsDead` is true, and broadcasts a single `VoiceRelay` (speaker client id + bytes) to authenticated players on either team within `RelayRange` (28 m) whose body exists.
 3. Each listener rejects out-of-order or duplicate sequence numbers (`(short)(number - lastNumber) <= 0`), resets the decoder after 1 s of silence (`NumberForget`), and advances `LastNumber` only after Opus decodes cleanly. Gaps of 1 to 3 (`MaxFill`) lost frames are concealed: earlier missing frames use `Decoder.Conceal`, and the last missing frame before the arrived packet is rebuilt from inband FEC (`previous: true`).
 
 ### Low-delay 3D playback (`VoiceSpeaker`)
@@ -88,7 +88,7 @@ Ranges, bitrate, gate thresholds, buffer delays, and the host cap are named cons
 
 ## Checked
 
-2026-11-15, in the Editor, in `Lane_Integration.unity`:
+2026-11-15, in the Editor, in the removed `Lane_Integration.unity`:
 
 - Compiled cleanly with no voice console errors.
 - **Delay:** Measured 10 to 18 ms across six test-tone runs (compared to ~0.8 s on the initial streamed-clip prototype).
@@ -105,8 +105,7 @@ Ranges, bitrate, gate thresholds, buffer delays, and the host cap are named cons
 - **Licence notices not yet in-game.** Opus and RNNoise BSD 3-clause notices must ship in a credits screen or text file beside the release build.
 - **Noise suppression is Windows 64-bit only.** Other platforms fall back to the loudness gate (`GateLevel`).
 - **Spatial audio and occlusion** are handled by [AUDIO.md](AUDIO.md) (`SoundSystem`, Steam Audio HRTF with `spatializePostEffects = true`, `SpatialOcclusion` wall/floor muffling, and fallback `AudioListener` in scenes like `KitOffice.unity`). Not yet listened to by a human on headphones.
-- **Dead and waiting players** are treated like any player with a body (design question for Adam).
-- **Both teams hear each other.** No team-only or radio channel.
+- **Both teams hear each other.** No team-only or radio channel (v1 rule).
 - **No per-player mute** and no Steam block-list check.
 - **Host relays all voices.** 8 players talking in one room costs up to ~8 x 7 x 4.1 KB/s host upload (not measured).
 - **No acoustic echo cancellation.** Speakers with an open mic will feed other players' voices back.

@@ -176,8 +176,15 @@ namespace CloseTheDeal.UI
 
             bool local = _lobby.LocalMode;
             bool host = _lobby.IsHosting;
+            bool canOverlay = _lobby.CanInviteViaOverlay;
+            bool hasCode = !string.IsNullOrEmpty(_lobby.RoomCode);
             _invite.gameObject.SetActive(!local); // Steam only: in local test mode there is nobody to invite
-            _invite.interactable = _lobby.CanInviteViaOverlay;
+            _invite.interactable = canOverlay || hasCode;
+            if (_invite.Fx.Label != null)
+                _invite.Fx.Label.text = canOverlay ? "Invite friends" : "Copy room code";
+            _invite.Description = canOverlay
+                ? "Open Steam's invite list. Friends you invite join straight into this game."
+                : "Copy this lobby's 6-character room code to paste to friends.";
             _invite.RefusalReason = InviteRefusal;
             _leave.Description = host
                 ? "End this game for everyone and go back to the title."
@@ -185,8 +192,9 @@ namespace CloseTheDeal.UI
 
             int count = _lobby.PlayerCount;
             string who = host ? "You are hosting" : "Hosted by " + _lobby.HostDisplayName;
+            string codeBit = !local && hasCode ? ".  Code " + _lobby.RoomCode : string.Empty;
             string players = count == 1 ? "1 player" : count + " players";
-            _sessionText = who + ".  " + players + " of " + _lobby.MaxPlayers + (local ? ", on this PC." : ".");
+            _sessionText = who + codeBit + ".  " + players + " of " + _lobby.MaxPlayers + (local ? ", on this PC." : ".");
             if (!_refusalShown && _session != null)
                 _session.Set(_sessionText, UiStatusKind.Info);
 
@@ -329,10 +337,14 @@ namespace CloseTheDeal.UI
                 _session?.Set(_sessionText, UiStatusKind.Info);
             }
 
+            string body = !string.IsNullOrEmpty(description)
+                ? description
+                : (control is UiControl uc ? uc.RefusalReason : string.Empty);
+
             if (_focusHeading != null && control is UiButton button && button.Fx.Label != null)
-                _focusHeading.text = "§ " + button.Fx.Label.text.ToUpperInvariant();
+                _focusHeading.text = !string.IsNullOrEmpty(body) ? "§ " + button.Fx.Label.text.ToUpperInvariant() : string.Empty;
             if (_focusBody != null)
-                _focusBody.text = description;
+                _focusBody.text = body;
         }
 
         void OnRefused(Selectable control, string reason)
@@ -349,7 +361,18 @@ namespace CloseTheDeal.UI
                 _menu.Resume();
         }
 
-        void OnInvite() => _lobby?.Invite();
+        void OnInvite()
+        {
+            if (_lobby == null)
+                return;
+            if (_lobby.CanInviteViaOverlay)
+                _lobby.Invite();
+            else if (_lobby.CopyRoomCode())
+            {
+                _refusalShown = false;
+                _session?.Set("Room code " + _lobby.RoomCode + " copied. Paste it to your friends.", UiStatusKind.Info);
+            }
+        }
 
         void OnSettings()
         {

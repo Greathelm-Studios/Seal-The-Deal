@@ -126,7 +126,9 @@ namespace CloseTheDeal.Audio
             _flatSource.spatialBlend = 0f;
             _flatSource.priority = 64;
 
-            _fallbackListener = gameObject.AddComponent<AudioListener>();
+            var listenerGo = new GameObject("Fallback Listener");
+            listenerGo.transform.SetParent(transform, false);
+            _fallbackListener = listenerGo.AddComponent<AudioListener>();
             _fallbackListener.enabled = false;
 
             SceneManager.sceneLoaded += OnSceneLoaded;
@@ -200,7 +202,7 @@ namespace CloseTheDeal.Audio
                 }
             }
 
-            // Guarantee at least one active AudioListener in scenes like KitOffice or Lane_Title,
+            // Guarantee at least one active AudioListener in scenes like KitOffice,
             // and turn the fallback off immediately whenever a real scene listener exists.
             bool wantFallback = _sceneListener == null;
             bool listenerChanged = _fallbackListener != null && _fallbackListener.enabled != wantFallback;

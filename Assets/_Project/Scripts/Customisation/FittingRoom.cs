@@ -315,7 +315,8 @@ namespace CloseTheDeal.Customisation
                 Leave(true);
                 return;
             }
-            if (LobbyInput.Cancel.WasPressedThisFrame())
+            if (LobbyInput.Cancel.WasPressedThisFrame()
+                || (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame))
             {
                 Leave(false);
                 return;

@@ -17,15 +17,14 @@ using UnityEngine.SceneManagement;
 
 namespace CloseTheDeal.Editor.Greybox
 {
-    /// <summary>Additive greybox scene, Player.prefab, and tuning asset setup (respects GeneratedAssetGuard).</summary>
+    /// <summary>Play-rig, Player.prefab, and tuning asset setup (respects GeneratedAssetGuard).</summary>
     public static class GreyboxSceneSetup
     {
-        const string ScenePath = "Assets/_Project/Scenes/Greybox.unity";
         const string PrefabFolder = "Assets/_Project/Prefabs";
         const string PlayerPrefabPath = PrefabFolder + "/Player.prefab";
         const string ProfileFolder = "Assets/_Project/Profiles";
+        const string MatchmakingProfilePath = ProfileFolder + "/Net/MatchmakingProfile.asset";
         const string MovementProfilePath = ProfileFolder + "/DefaultMovement.asset";
-        const string BlastProfilePath = ProfileFolder + "/TestBlast.asset";
         const string AnimationProfilePath = ProfileFolder + "/DefaultAnimation.asset";
         const string PhysicsFolder = "Assets/_Project/Physics";
         const string PlayerPhysicsMaterialPath = PhysicsFolder + "/Frictionless.physicsMaterial";
@@ -42,34 +41,6 @@ namespace CloseTheDeal.Editor.Greybox
         const float HipHeight = 0.9f;
         const string CharacterModelPath = "Assets/_Project/Art/Characters/STDMC/STDMC_Toon.prefab";
 
-        [MenuItem("Seal the Deal/Greybox/Set Up Scene")]
-        public static void SetUpScene()
-        {
-            Scene scene = SceneManager.GetActiveScene();
-            if (scene.path != ScenePath)
-            {
-                if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
-                    return;
-                scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
-            }
-
-            EnsureLayers();
-            NetworkObject playerPrefab = EnsurePlayerPrefab();
-
-            EnsureFloorAndCamera();
-            EnsureObstacles();
-            EnsurePlayerCamera();
-            Transform spawnA = EnsureSpawn("SpawnA", new Vector3(-2f, 0.1f, 0f));
-            Transform spawnB = EnsureSpawn("SpawnB", new Vector3(2f, 0.1f, 0f));
-            EnsureNetworkManager(playerPrefab, spawnA, spawnB);
-            SteamLobby lobby = EnsureSteam();
-            GreyboxUiSetup.Ensure(lobby);
-
-            EditorSceneManager.MarkSceneDirty(scene);
-            EditorSceneManager.SaveScene(scene);
-            Debug.Log("[Greybox] Scene set up and saved.");
-        }
-
         /// <summary>Additively adds camera follow, spawn points, NetworkManager, Steam, and UI to the active scene (does not save).</summary>
         public static void EnsurePlayRig(Vector3 spawnA, Vector3 spawnB)
         {
@@ -85,7 +56,6 @@ namespace CloseTheDeal.Editor.Greybox
         {
             EnsureLayers();
             RebuildPlayerPrefabIfOwned();
-            SetUpScene();
         }
 
         /// <summary>Rebuilds Player.prefab and the prop prefabs via GeneratedAssetGuard.</summary>
@@ -119,7 +89,6 @@ namespace CloseTheDeal.Editor.Greybox
         {
             EnsureFolder("Assets/_Project", "Prefabs");
             MovementProfile movement = EnsureAsset<MovementProfile>(ProfileFolder, MovementProfilePath);
-            EnsureAsset<BlastProfile>(ProfileFolder, BlastProfilePath);
             PhysicsMaterial frictionless = EnsureFrictionlessMaterial();
             var actions = AssetDatabase.LoadAssetAtPath<InputActionAsset>(InputActionsPath);
             if (actions == null)
@@ -261,52 +230,6 @@ namespace CloseTheDeal.Editor.Greybox
             return material;
         }
 
-        static void EnsureFloorAndCamera()
-        {
-            if (GameObject.Find("Floor") != null)
-                return;
-
-            GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Plane);
-            floor.name = "Floor";
-            floor.transform.localScale = new Vector3(4f, 1f, 4f); // a 40 m square
-
-            // First time only: point the template camera down at the floor.
-            Camera cam = Camera.main;
-            if (cam != null)
-            {
-                cam.transform.position = new Vector3(0f, 14f, -14f);
-                cam.transform.rotation = Quaternion.Euler(45f, 0f, 0f);
-            }
-        }
-
-        static void EnsureObstacles()
-        {
-            if (GameObject.Find("Obstacles") != null)
-                return;
-
-            var parent = new GameObject("Obstacles");
-            MakeBlock(parent.transform, "Desk 0.75m", new Vector3(-6f, 0f, 6f), new Vector3(2f, 0.75f, 1f));
-            MakeBlock(parent.transform, "Sill 1.1m", new Vector3(-2f, 0f, 6f), new Vector3(2f, 1.1f, 1f));
-            MakeBlock(parent.transform, "Ledge 1.5m", new Vector3(2f, 0f, 6f), new Vector3(2f, 1.5f, 1f));
-            MakeBlock(parent.transform, "Wall 2.5m", new Vector3(6f, 0f, 6f), new Vector3(2f, 2.5f, 1f));
-            MakeBlock(parent.transform, "Upper floor", new Vector3(0f, 0f, 12f), new Vector3(10f, 3f, 4f));
-
-            // Stairs must be ramps for the capsule body (PLAYER_MOVEMENT.md, level rules).
-            GameObject ramp = MakeBlock(parent.transform, "Ramp", new Vector3(-8f, 0f, 0f), new Vector3(2f, 0.2f, 6f));
-            ramp.transform.position = new Vector3(-8f, 0.75f, -3f);
-            ramp.transform.rotation = Quaternion.Euler(-14f, 0f, 0f);
-        }
-
-        static GameObject MakeBlock(Transform parent, string name, Vector3 footprintOrigin, Vector3 size)
-        {
-            GameObject block = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            block.name = name;
-            block.transform.SetParent(parent, false);
-            block.transform.localScale = size;
-            block.transform.position = footprintOrigin + Vector3.up * (size.y * 0.5f);
-            return block;
-        }
-
         static void EnsurePlayerCamera()
         {
             Camera cam = Camera.main;
@@ -418,12 +341,29 @@ namespace CloseTheDeal.Editor.Greybox
         static SteamLobby EnsureSteam()
         {
             SteamLobby existing = Object.FindAnyObjectByType<SteamLobby>();
-            if (existing != null)
-                return existing;
+            GameObject go = existing != null ? existing.gameObject : new GameObject("Steam");
+            if (go.GetComponent<SteamService>() == null)
+                go.AddComponent<SteamService>();
+            if (existing == null)
+                existing = go.AddComponent<SteamLobby>();
+            if (go.GetComponent<SteamPartyService>() == null)
+                go.AddComponent<SteamPartyService>();
+            var mm = go.GetComponent<SteamMatchmakingService>();
+            if (mm == null)
+                mm = go.AddComponent<SteamMatchmakingService>();
+            var profile = AssetDatabase.LoadAssetAtPath<MatchmakingProfile>(MatchmakingProfilePath);
+            if (profile != null)
+            {
+                var so = new SerializedObject(mm);
+                SerializedProperty prop = so.FindProperty("_profile");
+                if (prop != null && prop.objectReferenceValue == null)
+                {
+                    prop.objectReferenceValue = profile;
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                }
+            }
 
-            var go = new GameObject("Steam");
-            go.AddComponent<SteamService>();
-            return go.AddComponent<SteamLobby>();
+            return existing;
         }
 
         internal static void EnsureLayers()

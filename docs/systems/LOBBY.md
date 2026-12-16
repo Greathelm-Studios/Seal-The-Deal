@@ -57,7 +57,7 @@ Late joiners receive the full `SyncList` on spawn; clients defer arrival greetin
 
 - Scripts under [Assets/_Project/Scripts/Lobby/](../../Assets/_Project/Scripts/Lobby/): `LobbyRoster.cs`, `LobbyInteractor.cs`, `LobbyInteractable.cs`, `ReceptionDesk.cs`, `FirmSignIn.cs`, `Secretary.cs`, `SecretaryIdle.cs`, `SecretaryLines.cs`, `LobbyHud.cs`, `LobbyInput.cs`, `LobbyRules.cs`, `LobbySounds.cs`, `LobbyHostControls.cs`, `LobbyHostPanel.cs`, `LobbyRemovedNotice.cs`.
 - Tuning: `Assets/_Project/Profiles/Customisation/LobbyRules.asset`, `SecretaryLines.asset`.
-- Scene setup: **Seal the Deal > Lanes > Set Up Lobby** ([LobbyLaneSetup.cs](../../Assets/_Project/Editor/Lanes/LobbyLaneSetup.cs)) builds `Assets/_Project/Scenes/Lanes/Lane_Lobby.unity`.
+- Scene setup: `LobbyLaneSetup.AddReceptionToOpenScene` ([LobbyLaneSetup.cs](../../Assets/_Project/Editor/Lanes/LobbyLaneSetup.cs)) adds the reception room and UI into `FloorRace.unity` when `Seal the Deal > Floor Race > Build Scene` runs.
 
 ## Known limitations
 

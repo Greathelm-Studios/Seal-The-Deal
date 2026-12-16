@@ -1,3 +1,4 @@
+using CloseTheDeal.Build;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -34,8 +35,21 @@ namespace CloseTheDeal.UI
         [Tooltip("One line per changed setting, or the line saying nothing has changed.")]
         [SerializeField] TMP_Text _changesBody;
 
+        [Header("Third-party licences (tucked away)")]
+        [Tooltip("Quiet button in Settings that opens the third-party licences overlay.")]
+        [SerializeField] UiButton _licences;
+        [Tooltip("Overlay panel displaying third-party licence notices.")]
+        [SerializeField] GameObject _licencesPanel;
+        [Tooltip("Text element populated with the combined third-party licence notices.")]
+        [SerializeField] TMP_Text _licencesBody;
+        [Tooltip("Scroll view for the third-party licence notices.")]
+        [SerializeField] ScrollRect _licencesScroll;
+        [Tooltip("Button that closes the third-party licences overlay.")]
+        [SerializeField] UiButton _licencesClose;
+
         readonly System.Collections.Generic.List<string> _changeLines = new(8);
         string _shownChanges;
+        bool _licencesLoaded;
 
         const string KeptLine = "Changes are saved on this PC as you make them.";
 
@@ -44,12 +58,20 @@ namespace CloseTheDeal.UI
             base.Awake();
             _back.ConfirmSound = UiSoundEvent.Back;
             _reset.RefusalReason = "Everything on this tab is already at its default.";
+            if (_licencesClose != null)
+                _licencesClose.ConfirmSound = UiSoundEvent.Back;
+            if (_licencesPanel != null)
+                _licencesPanel.SetActive(false);
         }
 
         void OnEnable()
         {
             _reset.Clicked += OnReset;
             _back.Clicked += OnBack;
+            if (_licences != null)
+                _licences.Clicked += OpenLicences;
+            if (_licencesClose != null)
+                _licencesClose.Clicked += CloseLicences;
             _tabs.Changed += OnTab;
             UiControlEvents.Focused += OnFocused;
             UiControlEvents.Refused += OnRefused;
@@ -59,6 +81,10 @@ namespace CloseTheDeal.UI
         {
             _reset.Clicked -= OnReset;
             _back.Clicked -= OnBack;
+            if (_licences != null)
+                _licences.Clicked -= OpenLicences;
+            if (_licencesClose != null)
+                _licencesClose.Clicked -= CloseLicences;
             _tabs.Changed -= OnTab;
             UiControlEvents.Focused -= OnFocused;
             UiControlEvents.Refused -= OnRefused;
@@ -70,8 +96,18 @@ namespace CloseTheDeal.UI
 
         void Update()
         {
-            if (Stack != null && Stack.Top == this && !UiInput.Capturing)
+            if (Stack != null && Stack.Top == this && !UiInput.Capturing && !LicencesOpen)
                 _tabs.ReadShortcuts();
+        }
+
+        public override void OnCancel()
+        {
+            if (LicencesOpen)
+            {
+                CloseLicences();
+                return;
+            }
+            base.OnCancel();
         }
 
         protected override void OnShowing()
@@ -88,6 +124,8 @@ namespace CloseTheDeal.UI
 
         protected override void OnHiding()
         {
+            if (LicencesOpen)
+                _licencesPanel.SetActive(false);
             UiSettingsPage page = _tabs.CurrentPage;
             if (page != null)
                 page.Hidden();
@@ -144,7 +182,9 @@ namespace CloseTheDeal.UI
             }
 
             _reset.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = last, selectOnRight = _back };
-            _back.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = last, selectOnLeft = _reset.interactable ? _reset : null };
+            _back.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = last, selectOnLeft = _reset.interactable ? _reset : null, selectOnRight = _licences };
+            if (_licences != null)
+                _licences.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = last, selectOnLeft = _back };
             ShowChanges();
         }
 
@@ -184,6 +224,33 @@ namespace CloseTheDeal.UI
         }
 
         void OnBack() => Stack?.Pop(false);
+
+        bool LicencesOpen => _licencesPanel != null && _licencesPanel.activeSelf;
+
+        void OpenLicences()
+        {
+            if (_licencesPanel == null)
+                return;
+            if (!_licencesLoaded && _licencesBody != null)
+            {
+                _licencesBody.text = ThirdPartyLicenses.Load();
+                _licencesLoaded = true;
+            }
+            _licencesPanel.SetActive(true);
+            if (_licencesScroll != null)
+                _licencesScroll.verticalNormalizedPosition = 1f;
+            if (_licencesClose != null && EventSystem.current != null)
+                EventSystem.current.SetSelectedGameObject(_licencesClose.gameObject);
+        }
+
+        void CloseLicences()
+        {
+            if (_licencesPanel == null || !_licencesPanel.activeSelf)
+                return;
+            _licencesPanel.SetActive(false);
+            if (EventSystem.current != null)
+                EventSystem.current.SetSelectedGameObject(_licences != null ? _licences.gameObject : _back.gameObject);
+        }
 
         void OnFocused(Selectable control, string description)
         {

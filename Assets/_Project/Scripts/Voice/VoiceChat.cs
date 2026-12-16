@@ -129,6 +129,7 @@ namespace CloseTheDeal.Voice
         ushort _number;
         float _gateOpenUntil = float.NegativeInfinity;
         PlayerMotor _keyOwner;
+        Health _localHealth;
         InputAction _key;
         AudioMixerGroup _output;
         bool _outputLooked;
@@ -177,7 +178,9 @@ namespace CloseTheDeal.Voice
         public bool MicOpen { get; private set; }
 
         /// <summary>True while this player's own voice is actually going out (they are making sound with the mic open).</summary>
-        public bool Transmitting => Time.unscaledTime - _lastSent < 0.3f;
+        public bool Transmitting => !IsLocalDead && Time.unscaledTime - _lastSent < 0.3f;
+
+        bool IsLocalDead => _localHealth != null && _localHealth.IsDead;
 
         /// <summary>True while the player with this FishNet client id is heard talking on this machine.</summary>
         public bool IsSpeaking(int clientId)
@@ -310,8 +313,13 @@ namespace CloseTheDeal.Voice
             {
                 _keyOwner = local;
                 _key = null;
-                if (local != null && local.TryGetComponent(out PlayerInputReader reader) && reader.Actions != null)
-                    _key = reader.Actions.FindAction("Player/" + VoiceAction);
+                _localHealth = null;
+                if (local != null)
+                {
+                    if (local.TryGetComponent(out PlayerInputReader reader) && reader.Actions != null)
+                        _key = reader.Actions.FindAction("Player/" + VoiceAction);
+                    local.TryGetComponent(out _localHealth);
+                }
             }
 
             if (_key != null && VoiceSettings.Mode == MicMode.Open && _key.WasPressedThisFrame())
@@ -342,7 +350,14 @@ namespace CloseTheDeal.Voice
                 }
             }
 
-            MicOpen = connected && WantsMic();
+            bool dead = IsLocalDead;
+            if (dead)
+            {
+                _lastSent = float.NegativeInfinity;
+                _gateOpenUntil = float.NegativeInfinity;
+            }
+
+            MicOpen = connected && !dead && WantsMic();
             int pos = Microphone.GetPosition(_micDevice);
             if (pos < 0)
             {
@@ -354,6 +369,7 @@ namespace CloseTheDeal.Voice
             }
 
             bool skipProcessing = !test && (
+                dead ||
                 (VoiceSettings.Mode == MicMode.Open && VoiceSettings.Muted) ||
                 (VoiceSettings.Mode == MicMode.PushToTalk && !MicOpen && Time.unscaledTime > _gateOpenUntil));
             if (skipProcessing)
@@ -551,6 +567,9 @@ namespace CloseTheDeal.Voice
             NetworkObject speakerBody = sender.FirstObject;
             if (speakerBody == null)
                 return;
+            Health speakerHealth = FindHealth(speakerBody, sender.ClientId);
+            if (speakerHealth != null && speakerHealth.IsDead)
+                return;
             Vector3 from = speakerBody.transform.position;
 
             _relayTargets.Clear();
@@ -572,6 +591,22 @@ namespace CloseTheDeal.Voice
                 _net.ServerManager.Broadcast(_relayTargets, relay, true, Channel.Unreliable);
                 _relayTargets.Clear();
             }
+        }
+
+        static Health FindHealth(NetworkObject body, int clientId)
+        {
+            if (body != null && body.TryGetComponent(out Health direct))
+                return direct;
+
+            List<Health> all = Health.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                Health health = all[i];
+                if (health != null && health.OwnerId == clientId)
+                    return health;
+            }
+
+            return null;
         }
 
         static bool LooksLikeVoice(ArraySegment<byte> payload)

@@ -7,6 +7,8 @@ using CloseTheDeal.Editor.UI;
 using CloseTheDeal.FloorRace;
 using CloseTheDeal.Integration;
 using CloseTheDeal.MatchMode;
+using CloseTheDeal.Net;
+using CloseTheDeal.UI;
 using FishNet.Object;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -21,6 +23,7 @@ namespace CloseTheDeal.Editor.FloorRace
     {
         public const string ScenePath = "Assets/_Project/Scenes/FloorRace.unity";
         const string RaceProfilePath = FloorLayoutPreview.ProfileFolder + "/FloorRace.asset";
+        const string MatchmakingProfilePath = "Assets/_Project/Profiles/Net/MatchmakingProfile.asset";
         const string ItemFolder = "Assets/_Project/Prefabs/Items/";
         const string PropFolder = "Assets/_Project/Prefabs/Props/";
         const string GunMapPath = "Assets/_Project/Profiles/Integration/GunPickupMap.asset";
@@ -33,6 +36,18 @@ namespace CloseTheDeal.Editor.FloorRace
         {
             ("Pistol", 3), ("AR15", 2), ("GrenadeCase", 1), ("FireExtinguisher", 1), ("WetFloorSign", 1)
         };
+
+        /// <summary>Headless rebuild: -executeMethod CloseTheDeal.Editor.FloorRace.FloorRaceSceneSetup.BuildFromCommandLine. Exits 1 on any problem.</summary>
+        public static void BuildFromCommandLine()
+        {
+            string result = BuildAndSave();
+            bool failed = result.Contains(" problem");
+            if (failed)
+                Debug.LogError(result);
+            else
+                Debug.Log(result);
+            EditorApplication.Exit(failed ? 1 : 0);
+        }
 
         [MenuItem("Seal the Deal/Floor Race/Build Scene")]
         static void BuildFromMenu()
@@ -65,25 +80,30 @@ namespace CloseTheDeal.Editor.FloorRace
             var problems = new List<string>();
             FloorRaceProfile profile = EnsureRaceProfile(problems);
             string profilePath = AssetDatabase.GetAssetPath(profile);
+            EnsureMatchmakingProfile();
 
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             AddCamera();
             GreyboxSceneSetup.EnsurePlayRig(SpawnA, SpawnB);
             EditorSceneManager.SaveScene(scene, ScenePath);
             OfficeLook.Apply(askFirst: false);
+            UiKitSetup.BuildAssets(true);
 
-            GameModeLaneSetup.AddMatch();
+            LobbyLaneSetup.AddReceptionToOpenScene(new Vector3(-80f, 0f, 0f), out Transform[] lobbySpawns);
+            MatchDirector match = GameModeLaneSetup.AddMatch();
+            EnsureMatchmakingSession(match);
             AddStartingLoadout(problems);
             // Health, ammo and hit marks; it leaves the pistol-only loadout above alone.
-            ShootingLaneSetup.AddToOpenScene();
+            ShootingLaneSetup.AddToOpenSceneWithOfficeHud();
             PickupsLaneSetup.BuildPromptCanvas();
-            AddIntegration(problems);
+            AddIntegration(lobbySpawns, problems);
             // A new scene unloads unused assets; references taken before it would save as "none".
             AddRace(Need<FloorRaceProfile>(profilePath, problems), problems);
             if (!FloorRaceHudSetup.AddToOpenScene())
                 problems.Add("The Floor Race HUD was not added (see the earlier error).");
             // Moves the match section (the host's Start button) into the kit's in-game menu.
             UiKitSetup.AddToOpenScene();
+            LiftNetworkReadout();
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             string ids = KitOfficeScene.GiveNetworkSceneIds(scene);
@@ -93,6 +113,43 @@ namespace CloseTheDeal.Editor.FloorRace
             return problems.Count == 0
                 ? $"{built}. {ids}"
                 : $"{built} with {problems.Count} {(problems.Count == 1 ? "problem" : "problems")}: {string.Join(" ", problems)} {ids}";
+        }
+
+        static void LiftNetworkReadout()
+        {
+            var menu = Object.FindAnyObjectByType<CloseTheDeal.UI.GameMenu>();
+            var readout = menu != null ? menu.transform.Find("Hud/KitNetworkReadout") as RectTransform : null;
+            if (readout != null)
+            {
+                readout.anchorMin = readout.anchorMax = readout.pivot = Vector2.one;
+                readout.anchoredPosition = new Vector2(-16f, -16f);
+                readout.sizeDelta = new Vector2(424f, 60f);
+                var plate = readout.Find("Plate") as RectTransform;
+                var tokens = AssetDatabase.LoadAssetAtPath<UiTokens>("Assets/_Project/UI/Tokens/UiTokens.asset");
+                UiKitSetup.StyleReadoutPlate(plate, tokens);
+            }
+        }
+
+        static MatchmakingProfile EnsureMatchmakingProfile()
+        {
+            var existing = AssetDatabase.LoadAssetAtPath<MatchmakingProfile>(MatchmakingProfilePath);
+            if (existing != null)
+                return existing;
+
+            if (!AssetDatabase.IsValidFolder("Assets/_Project/Profiles/Net"))
+                AssetDatabase.CreateFolder("Assets/_Project/Profiles", "Net");
+            var asset = ScriptableObject.CreateInstance<MatchmakingProfile>();
+            AssetDatabase.CreateAsset(asset, MatchmakingProfilePath);
+            GeneratedAssetGuard.MarkGenerated(asset);
+            EditorUtility.SetDirty(asset);
+            AssetDatabase.SaveAssetIfDirty(asset);
+            return asset;
+        }
+
+        static void EnsureMatchmakingSession(MatchDirector match)
+        {
+            if (match != null && match.GetComponent<MatchmakingSession>() == null)
+                match.gameObject.AddComponent<MatchmakingSession>();
         }
 
         static FloorRaceProfile EnsureRaceProfile(List<string> problems)
@@ -156,7 +213,7 @@ namespace CloseTheDeal.Editor.FloorRace
             go.AddComponent<StartingLoadout>().Weapons = new[] { Need<WeaponDefinition>(PistolPath, problems) };
         }
 
-        static void AddIntegration(List<string> problems)
+        static void AddIntegration(Transform[] lobbySpawns, List<string> problems)
         {
             var go = new GameObject("Integration");
             go.AddComponent<SharedHands>();
@@ -164,6 +221,14 @@ namespace CloseTheDeal.Editor.FloorRace
             var serialized = new SerializedObject(guns);
             GreyboxSceneSetup.SetReference(serialized, "_map", Need<GunPickupMap>(GunMapPath, problems));
             serialized.ApplyModifiedPropertiesWithoutUndo();
+
+            var flow = go.AddComponent<LobbyRunFlow>();
+            var flowSo = new SerializedObject(flow);
+            SerializedProperty spawns = flowSo.FindProperty("_lobbySpawns");
+            spawns.arraySize = lobbySpawns.Length;
+            for (int i = 0; i < lobbySpawns.Length; i++)
+                spawns.GetArrayElementAtIndex(i).objectReferenceValue = lobbySpawns[i];
+            flowSo.ApplyModifiedPropertiesWithoutUndo();
         }
 
         static void AddRace(FloorRaceProfile profile, List<string> problems)

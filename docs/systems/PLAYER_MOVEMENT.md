@@ -168,15 +168,7 @@ Prefab: `Player.prefab` is a 1.8 m capsule with the pivot at the feet, mass 80, 
 
 ## Checking it
 
-`Seal the Deal > Lanes > Set Up Movement` builds `Assets/_Project/Scenes/Lanes/Lane_Movement.unity`: a lobby floor and the floor above to the tower's dimensions (28 m wide, 0.6 m sill, spiral stairs), the street outside, a 0.75 m desk, a 1.6 m ledge, a 2.4 m wall, a 1.3 m crouch gap, box steps and a 20° slide ramp. It only adds what is missing.
-
-The scripted session plays it through made-up keyboard, mouse and pad devices, so every press goes through the real bindings:
-
-```
-Unity -batchmode -projectPath <repo> -executeMethod CloseTheDeal.Editor.Lanes.MovementLaneSetup.RunSession -movementSession solo -sessionOut <folder> -local -sessionPort 17781
-```
-
-It writes `solo.log` (PASS / FAIL / MEASURE lines), camera frames and speed traces (CSV) to the folder, and exits non-zero on any failure. For host + client, build a development player with `-executeMethod ...MovementLaneSetup.BuildSessionPlayer -sessionBuild <path.app>`, run the editor with `-movementSession host` and the player with `-movementSession client`, both with the same `-sessionPort` and `-sessionLatency <ms each way>`. Use a port of your own: the default local port is shared by every checkout on the machine.
+*(Historical — `Lane_Movement.unity`, `PlayerMovementSession`, and `MovementLaneSetup.RunSession` were removed in Nov–Dec 2026; use `FloorRace.unity` or `KitOffice.unity` for movement checks.)*
 
 ## Seen from a client (host + client, about 100 ms round trip)
 

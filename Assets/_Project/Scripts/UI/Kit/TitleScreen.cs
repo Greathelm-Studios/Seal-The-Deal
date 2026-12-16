@@ -43,6 +43,7 @@ namespace CloseTheDeal.UI
         [SerializeField] CanvasGroup[] _centreGroups = new CanvasGroup[0];
 
         [Header("Screens it opens")]
+        [SerializeField] JoinPanel _joinPanel;
         [SerializeField] UiScreen _settingsScreen;
         [SerializeField] UiConfirmDialog _quitDialog;
 
@@ -196,19 +197,24 @@ namespace CloseTheDeal.UI
             bool ready = _lobby.Ready;
             bool local = _lobby.LocalMode;
             _host.interactable = ready;
+            if (_host.Fx.Label != null)
+                _host.Fx.Label.text = "Play";
             _host.RefusalReason = HostRefusal;
-            _host.Description = local
-                ? "Host a game on this PC. Start a second copy and choose Join on this PC."
-                : "Open a lobby on Steam. Friends join from your name in Steam, up to " + _lobby.MaxPlayers + " players.";
-            _joinLocal.gameObject.SetActive(local);
+            _host.Description = "Open your party lobby to invite friends, queue for Matchmaking, or start a Custom Match.";
+            _joinLocal.gameObject.SetActive(true);
             _joinLocal.interactable = ready;
-            _joinLocal.RefusalReason = "Join on this PC opens once the network is ready.";
+            if (_joinLocal.Fx.Label != null)
+                _joinLocal.Fx.Label.text = "Join a game";
+            _joinLocal.Description = local
+                ? "Join a game on this PC, or start Steam to join friends."
+                : "Join a Steam friend's lobby or enter a 6-character room code.";
+            _joinLocal.RefusalReason = "Join opens once the network is ready.";
             if (_joinHint != null)
             {
                 _joinHint.gameObject.SetActive(!local || !SteamService.IsReady);
                 _joinHint.text = local
                     ? "Steam is not running, so friends can't join. Start Steam, then restart Seal the Deal to play online."
-                    : "To join a friend, accept their invite or choose Join Game on their name in Steam.";
+                    : "Choose Join a game to pick a friend hosting or enter a room code.";
             }
 
             if (_mode != null)
@@ -220,7 +226,7 @@ namespace CloseTheDeal.UI
                 if (!ready)
                     _status.Set(_lastStatus, UiStatusKind.Busy);
             }
-            LinkNavigation(local);
+            LinkNavigation();
         }
 
         static string BuildLine()
@@ -238,9 +244,9 @@ namespace CloseTheDeal.UI
             if (includeJoinHint)
             {
                 if (!local)
-                    return "Online · Accept a Steam invite or choose Join Game from a friend's name.";
+                    return "Online · " + SteamService.LocalName;
                 string mode = SteamService.IsReady ? "Local mode" : "Offline";
-                return mode + " · Host in one copy, then choose Join on this PC in the other.";
+                return mode + " · Host in one copy, then choose Join a game in the other.";
             }
             if (local)
                 return SteamService.IsReady ? "Local mode. You can host or join on this PC only."
@@ -248,11 +254,9 @@ namespace CloseTheDeal.UI
             return "Online · " + SteamService.LocalName;
         }
 
-        void LinkNavigation(bool local)
+        void LinkNavigation()
         {
-            Selectable[] order = local
-                ? new Selectable[] { _host, _joinLocal, _settings, _quit }
-                : new Selectable[] { _host, _settings, _quit };
+            var order = new Selectable[] { _host, _joinLocal, _settings, _quit };
             Selectable previous = null;
             for (int i = 0; i < order.Length; i++)
             {
@@ -297,9 +301,25 @@ namespace CloseTheDeal.UI
             _status.Set(reason, UiStatusKind.Refusal);
         }
 
-        void OnHost() => _lobby.Host();
+        void OnHost()
+        {
+            if (SteamPartyService.Instance != null)
+                SteamPartyService.Instance.EnterOrCreateParty();
+            else if (_lobby != null)
+                _lobby.Host();
+        }
 
-        void OnJoinLocal() => _lobby.JoinLocal();
+        void OnJoinLocal()
+        {
+            if (Stack != null && _joinPanel != null)
+            {
+                Stack.Push(_joinPanel);
+                return;
+            }
+
+            if (_lobby != null && _lobby.LocalMode)
+                _lobby.JoinLocal();
+        }
 
         void OnSettings()
         {

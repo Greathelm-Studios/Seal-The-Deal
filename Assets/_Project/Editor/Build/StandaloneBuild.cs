@@ -13,27 +13,29 @@ namespace CloseTheDeal.Editor.Build
     /// <summary>Builds a standalone Windows/macOS player stamped with BuildInfo commit metadata.</summary>
     public static class StandaloneBuild
     {
-        static readonly string[] Scenes = { "Assets/_Project/Scenes/KitOffice.unity" };
+        const string DefaultScene = "Assets/_Project/Scenes/FloorRace.unity";
 
         const string GameFileName = "SealTheDeal";
 
         [MenuItem("Seal the Deal/Build/Standalone (macOS)")]
-        static void BuildMacFromMenu() => Run(BuildTarget.StandaloneOSX, Path.Combine("Builds", "macOS"), 0);
+        static void BuildMacFromMenu() => Run(BuildTarget.StandaloneOSX, Path.Combine("Builds", "macOS"), 0, new[] { DefaultScene });
 
         [MenuItem("Seal the Deal/Build/Standalone (Windows)")]
-        static void BuildWindowsFromMenu() => Run(BuildTarget.StandaloneWindows64, Path.Combine("Builds", "Windows"), 0);
+        static void BuildWindowsFromMenu() => Run(BuildTarget.StandaloneWindows64, Path.Combine("Builds", "Windows"), 0, new[] { DefaultScene });
 
         public static void BuildFromCommandLine()
         {
             string targetName = Arg("-playerTarget") ?? "mac";
             BuildTarget target = targetName.StartsWith("win", StringComparison.OrdinalIgnoreCase) ? BuildTarget.StandaloneWindows64 : BuildTarget.StandaloneOSX;
             string output = Arg("-buildOut") ?? Path.Combine("Builds", target == BuildTarget.StandaloneOSX ? "macOS" : "Windows");
+            string scene = Arg("-scene") ?? DefaultScene;
             int.TryParse(Arg("-buildNumber"), out int number);
-            bool ok = Run(target, output, number);
+            bool dev = HasFlag("-dev");
+            bool ok = Run(target, output, number, new[] { scene }, dev);
             EditorApplication.Exit(ok ? 0 : 2);
         }
 
-        static bool Run(BuildTarget target, string outputFolder, int buildNumber)
+        static bool Run(BuildTarget target, string outputFolder, int buildNumber, string[] scenes, bool development = false)
         {
             var report = new StringBuilder();
             string folder = Path.GetFullPath(outputFolder);
@@ -41,7 +43,7 @@ namespace CloseTheDeal.Editor.Build
             if (!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Standalone, target))
                 return Fail(report, folder, $"This Unity has no {target} player installed. Add the module in Unity Hub (Windows Build Support (Mono or IL2CPP)) and build again.");
 
-            string missing = MissingScene();
+            string missing = MissingScene(scenes);
             if (missing != null)
                 return Fail(report, folder, "The scene to build is missing: " + missing);
 
@@ -50,11 +52,11 @@ namespace CloseTheDeal.Editor.Build
             string location = Path.Combine(folder, target == BuildTarget.StandaloneOSX ? GameFileName + ".app" : GameFileName + ".exe");
             var options = new BuildPlayerOptions
             {
-                scenes = Scenes,
+                scenes = scenes,
                 locationPathName = location,
                 target = target,
                 targetGroup = BuildTargetGroup.Standalone,
-                options = BuildOptions.None
+                options = development ? BuildOptions.Development : BuildOptions.None
             };
 
             DateTime started = DateTime.UtcNow;
@@ -64,6 +66,9 @@ namespace CloseTheDeal.Editor.Build
                 return Fail(report, folder, $"{result.summary.result} after {took.TotalSeconds:0} s with {result.summary.totalErrors} errors. The Unity log above lists them.");
 
             WriteStamp(StreamingAssetsOf(target, location), number, commit, target);
+            WriteThirdPartyLicenses(target, location);
+            if (target == BuildTarget.StandaloneOSX)
+                DisableMacAppNap(location);
             long bytes = target == BuildTarget.StandaloneOSX ? SizeOf(location) : SizeOf(Path.GetDirectoryName(location));
             report.AppendLine($"Built {target} to {location}");
             report.AppendLine($"Version {Application.version}, build {number}, commit {commit}");
@@ -81,9 +86,9 @@ namespace CloseTheDeal.Editor.Build
             return false;
         }
 
-        static string MissingScene()
+        static string MissingScene(string[] scenes)
         {
-            foreach (string scene in Scenes)
+            foreach (string scene in scenes)
             {
                 if (!File.Exists(scene))
                     return scene;
@@ -110,6 +115,39 @@ namespace CloseTheDeal.Editor.Build
                 + $"  \"target\": \"{target}\"\n"
                 + "}\n";
             File.WriteAllText(Path.Combine(streamingAssets, BuildInfo.StampFile), json);
+        }
+
+        static void WriteThirdPartyLicenses(BuildTarget target, string location)
+        {
+            string combined = ThirdPartyLicenses.BuildCombinedText(Directory.GetCurrentDirectory());
+            string streamingAssets = StreamingAssetsOf(target, location);
+            Directory.CreateDirectory(streamingAssets);
+            File.WriteAllText(Path.Combine(streamingAssets, ThirdPartyLicenses.FileName), combined, Encoding.UTF8);
+
+            // Also place a plain copy beside the executable (or inside the macOS bundle Resources) for easy inspection.
+            string beside = target == BuildTarget.StandaloneOSX
+                ? Path.Combine(location, "Contents", "Resources", ThirdPartyLicenses.FileName)
+                : Path.Combine(Path.GetDirectoryName(location), ThirdPartyLicenses.FileName);
+            Directory.CreateDirectory(Path.GetDirectoryName(beside));
+            File.WriteAllText(beside, combined, Encoding.UTF8);
+        }
+
+        static void DisableMacAppNap(string appPath)
+        {
+            string plistPath = Path.Combine(appPath, "Contents", "Info.plist");
+            if (!File.Exists(plistPath))
+                return;
+
+            string text = File.ReadAllText(plistPath);
+            if (text.Contains("NSAppSleepDisabled", StringComparison.Ordinal))
+                return;
+
+            int endDict = text.LastIndexOf("</dict>", StringComparison.Ordinal);
+            if (endDict < 0)
+                return;
+
+            const string entry = "  <key>NSAppSleepDisabled</key>\n  <true/>\n";
+            File.WriteAllText(plistPath, text.Insert(endDict, entry));
         }
 
         static long SizeOf(string path)
@@ -151,6 +189,17 @@ namespace CloseTheDeal.Editor.Build
             string[] args = Environment.GetCommandLineArgs();
             int at = Array.IndexOf(args, name);
             return at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
+        }
+
+        static bool HasFlag(string name)
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (string.Equals(args[i], name, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
         }
     }
 }

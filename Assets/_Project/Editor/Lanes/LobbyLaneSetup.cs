@@ -3,6 +3,7 @@ using System.IO;
 using CloseTheDeal.Customisation;
 using CloseTheDeal.Editor.Art;
 using CloseTheDeal.Editor.Greybox;
+using CloseTheDeal.Integration;
 using CloseTheDeal.Lobby;
 using CloseTheDeal.MatchMode;
 using CloseTheDeal.Tower;
@@ -13,16 +14,16 @@ using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace CloseTheDeal.Editor.Lanes
 {
-    /// <summary>Additive setup for customisation catalog, OutfitCharacter, Player.prefab outfit, and Lane_Lobby.unity.</summary>
+    /// <summary>Additive setup for customisation catalog, OutfitCharacter, Player.prefab outfit, and reception.</summary>
     public static class LobbyLaneSetup
     {
-        const string ScenePath = "Assets/_Project/Scenes/Lanes/Lane_Lobby.unity";
         const string ProfileFolder = "Assets/_Project/Profiles/Customisation";
         const string OptionFolder = ProfileFolder + "/Options";
         const string PrefabFolder = "Assets/_Project/Prefabs/Lobby";
@@ -46,44 +47,12 @@ namespace CloseTheDeal.Editor.Lanes
         static readonly Color Paper = Hex(0xF3F4F4), Silver = Hex(0xC9CED3), Navy = Hex(0x111B38), Cobalt = Hex(0x244FB9);
         static readonly Color Cyan = Hex(0x20D4E6), NearBlack = Hex(0x101116), Ink2 = Hex(0x4A5468), Ink3 = Hex(0x5B6576);
 
-        [MenuItem("Seal the Deal/Lanes/Set Up Lobby")]
-        public static void SetUpFromMenu()
-        {
-            if (File.Exists(ScenePath) && !EditorUtility.DisplayDialog("Set Up Lobby",
-                    "This rebuilds Lane_Lobby.unity from scratch (hand edits in that scene are lost). Profiles, prefabs a person edited and Player.prefab edits are left alone.", "Rebuild", "Cancel"))
-                return;
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
-                return;
-            Run();
-        }
-
-        /// <summary>Batch entry: -executeMethod CloseTheDeal.Editor.Lanes.LobbyLaneSetup.SetUpFromCommandLine</summary>
-        public static void SetUpFromCommandLine()
-        {
-            Run();
-            EditorApplication.Exit(0);
-        }
-
-        static void Run()
-        {
-            EnsureFolders();
-            OutfitCatalog catalog = EnsureCatalog();
-            LobbyRules rules = EnsureRules();
-            SecretaryLines lines = EnsureAsset<SecretaryLines>(LinesPath, FillLines);
-            GameObject character = EnsureCharacterPrefab(catalog);
-            PatchPlayerPrefab(character);
-            BuildScene(catalog, rules, lines, character);
-            AssetDatabase.SaveAssets();
-            Debug.Log("[Lobby] Set Up Lobby finished: " + ScenePath);
-        }
-
         internal static void EnsureFolders()
         {
             EnsureFolder("Assets/_Project/Profiles", "Customisation");
             EnsureFolder(ProfileFolder, "Options");
             EnsureFolder("Assets/_Project/Prefabs", "Lobby");
             EnsureFolder(PrefabFolder, "Materials");
-            EnsureFolder("Assets/_Project/Scenes", "Lanes");
         }
 
         static void EnsureFolder(string parent, string name)
@@ -386,57 +355,6 @@ namespace CloseTheDeal.Editor.Lanes
                 GeneratedAssetGuard.MarkGenerated(AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath));
         }
 
-        const string MigrationTitle = "Seal the Deal: one figure per player";
-
-        [MenuItem("Seal the Deal/Lanes/Migrations/Player: Outfit on the Real Model (once)")]
-        static void MigrateOutfitToModelMenu()
-        {
-            if (!EditorUtility.DisplayDialog(MigrationTitle,
-                    "Player.prefab: delete the greybox figure at Graphics/Lean/Outfit, give Graphics/Lean/Body an OutfitView if it has none, and point PlayerOutfit's View at it. Nothing else changes.",
-                    "Migrate", "Cancel"))
-                return;
-            MigrateOutfitToModel();
-        }
-
-        internal static void MigrateOutfitToModel()
-        {
-            GameObject root = PrefabUtility.LoadPrefabContents(PlayerPrefabPath);
-            try
-            {
-                Transform lean = root.transform.Find("Graphics/Lean");
-                Transform body = lean != null ? lean.Find("Body") : null;
-                var player = root.GetComponent<PlayerOutfit>();
-                if (body == null || player == null)
-                {
-                    Debug.LogError("[Lobby] Migration: Player.prefab has no Graphics/Lean/Body or no PlayerOutfit; nothing changed.");
-                    return;
-                }
-
-                Transform greybox = lean.Find("Outfit");
-                var so = new SerializedObject(player);
-                SerializedProperty viewProperty = so.FindProperty("_view");
-                var current = viewProperty.objectReferenceValue as OutfitView;
-                if (greybox == null && current != null && current.transform == body)
-                {
-                    Debug.Log("[Lobby] Migration: Player.prefab already wears the outfit on Body; nothing to do.");
-                    return;
-                }
-
-                if (greybox != null)
-                    Object.DestroyImmediate(greybox.gameObject);
-                OutfitView view = AttachToModel(lean, body);
-                viewProperty.objectReferenceValue = view;
-                so.ApplyModifiedPropertiesWithoutUndo();
-
-                PrefabUtility.SaveAsPrefabAsset(root, PlayerPrefabPath);
-                Debug.Log("[Lobby] Migration: Player.prefab now wears the outfit on Graphics/Lean/Body; the greybox figure is gone.");
-            }
-            finally
-            {
-                PrefabUtility.UnloadPrefabContents(root);
-            }
-        }
-
         static bool FindModelBody(Transform lean, out Transform model)
         {
             model = null;
@@ -515,54 +433,32 @@ namespace CloseTheDeal.Editor.Lanes
 
         static Material _paper, _navy, _cobalt, _silver, _glass, _cyan, _plaza;
 
-        static void BuildScene(OutfitCatalog catalog, LobbyRules rules, SecretaryLines lines, GameObject character)
+        /// <summary>Adds the reception room, secretary, sign-in stands, tailor corner, LobbyRoster and Direction C LobbyUI into the open scene at <paramref name="origin"/>.</summary>
+        internal static void AddReceptionToOpenScene(Vector3 origin, out Transform[] lobbySpawns)
         {
-            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            // NewScene unloads unused assets, which turns the references held so far into dead ones
-            // (they would serialise as "none"), so take fresh ones from the asset database.
-            catalog = AssetDatabase.LoadAssetAtPath<OutfitCatalog>(CatalogPath);
-            rules = AssetDatabase.LoadAssetAtPath<LobbyRules>(RulesPath);
-            lines = AssetDatabase.LoadAssetAtPath<SecretaryLines>(LinesPath);
-            character = AssetDatabase.LoadAssetAtPath<GameObject>(CharacterPrefabPath);
+            EnsureFolders();
+            OutfitCatalog catalog = EnsureCatalog();
+            LobbyRules rules = EnsureRules();
+            SecretaryLines lines = EnsureAsset<SecretaryLines>(LinesPath, FillLines);
+            GameObject character = EnsureCharacterPrefab(catalog);
             LoadMaterials();
 
             var root = new GameObject("Reception").transform;
+            root.position = origin;
             Shell(root);
             Lighting(root);
             Outside(root);
             BackWall(root);
             Dressing(root);
-            ReceptionDesk desk = Desk(root, lines, rules, character);
+            Desk(root, lines, rules, character);
             Stand(root, rules, 0, new Vector3(6.5f, 0f, -8.5f));
             Stand(root, rules, 1, new Vector3(17.5f, 0f, -8.5f));
             TailorCorner(root, character);
-            AddCamera();
+            root.gameObject.AddComponent<LobbyRoom>();
 
-            GreyboxSceneSetup.EnsurePlayRig(new Vector3(10.5f, 0.1f, -3f), new Vector3(13.5f, 0.1f, -3f));
-            SpreadSpawns();
+            lobbySpawns = CreateSpawns(root);
             Systems(rules, lines);
             BuildUi(rules);
-
-            EditorSceneManager.SaveScene(scene, ScenePath);
-            AssignSceneIds(scene);
-            OfficeLook.Apply(askFirst: false);
-            EditorSceneManager.SaveScene(scene);
-        }
-
-        static void AssignSceneIds(Scene scene)
-        {
-            System.Reflection.MethodInfo create = typeof(NetworkObject).GetMethod("CreateSceneId",
-                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic, null,
-                new[] { typeof(Scene), typeof(bool), typeof(int).MakeByRefType() }, null);
-            if (create == null)
-            {
-                Debug.LogError("[Lobby] This FishNet version has no NetworkObject.CreateSceneId. Run Fish-Networking > Utility > Reserialize NetworkObjects on Lane_Lobby by hand.");
-                return;
-            }
-
-            object[] arguments = { scene, false, 0 };
-            create.Invoke(null, arguments);
-            Debug.Log($"[Lobby] FishNet scene ids assigned to {arguments[2]} object(s).");
         }
 
         internal static void LoadMaterials()
@@ -662,17 +558,37 @@ namespace CloseTheDeal.Editor.Lanes
             for (int j = 0; j < BaysZ; j++)
             foreach (float ox in offsets)
             foreach (float oz in offsets)
-                Kit(lights, "Ceiling_LightStrip", i * Bay + ox, SoffitHeight, -j * Bay - oz);
+                Kit(lights, "Ceiling_LightStrip", i * Bay + ox, SoffitHeight - 0.008f, -j * Bay - oz);
+
+            float[] lightXs = { 4f, 12f, 20f };
+            float[] lightZs = { -4f, -12f };
+            for (int xi = 0; xi < lightXs.Length; xi++)
+            for (int zi = 0; zi < lightZs.Length; zi++)
+            {
+                GameObject go = new($"CeilingPool_{xi}_{zi}");
+                go.transform.SetParent(lights, false);
+                go.transform.SetPositionAndRotation(
+                    new Vector3(lightXs[xi], SoffitHeight - 0.1f, lightZs[zi]),
+                    Quaternion.LookRotation(Vector3.down));
+                Light light = go.AddComponent<Light>();
+                light.type = LightType.Spot;
+                light.color = new Color(0.95f, 0.97f, 1f);
+                light.intensity = 10f;
+                light.range = 14f;
+                light.spotAngle = 135f;
+                light.innerSpotAngle = 60f;
+                light.shadows = LightShadows.None;
+            }
         }
 
         static void Outside(Transform root)
         {
             Transform outside = Group(root, "Outside");
-            Box(outside, "Plaza", new Vector3(12f, -0.4f, 6f), new Vector3(90f, 0.2f, 70f), _plaza);
-            Box(outside, "Our tower above", new Vector3(12f, FloorHeight + 0.21f, -8f), new Vector3(24f, 60f, 16f), _paper, false);
-            Box(outside, "Rival tower", new Vector3(12f, -0.2f, 22f), new Vector3(24f, 70f, 16f), _paper, false);
-            Box(outside, "Rival band", new Vector3(12f, 3f, 13.95f), new Vector3(24f, 1.2f, 0.1f), _cobalt, false);
-            Box(outside, "Rival glass", new Vector3(12f, 0.2f, 13.9f), new Vector3(22f, 2.6f, 0.05f), _glass, false);
+            Box(outside, "Plaza", new Vector3(12f, -0.42f, 6f), new Vector3(90f, 0.2f, 70f), _plaza);
+            Box(outside, "Our tower above", new Vector3(12f, FloorHeight + 0.22f, -8f), new Vector3(24f, 60f, 16f), _paper, false);
+            Box(outside, "Rival tower", new Vector3(12f, -0.5f, 22f), new Vector3(24f, 70f, 16f), _paper, false);
+            Box(outside, "Rival band", new Vector3(12f, 3f, 13.93f), new Vector3(24f, 1.2f, 0.1f), _cobalt, false);
+            Box(outside, "Rival glass", new Vector3(12f, 0.2f, 13.84f), new Vector3(22f, 2.6f, 0.05f), _glass, false);
 
             // Invisible kerbs: walking off the plaza ends nowhere useful, so it doesn't happen.
             Transform kerbs = Group(outside, "Kerbs");
@@ -701,15 +617,15 @@ namespace CloseTheDeal.Editor.Lanes
             for (int lift = 0; lift < 2; lift++)
             {
                 float x = 6f + lift * 4f;
-                Box(back, "Lift door", new Vector3(x, 0f, BackWallZ - 0.12f), new Vector3(1.2f, 2.4f, 0.06f), _silver);
-                Box(back, "Lift seam", new Vector3(x, 0f, BackWallZ - 0.08f), new Vector3(0.02f, 2.4f, 0.02f), _navy, false);
-                Label(back, "G", new Vector3(x, 2.75f, BackWallZ + 0.02f), 0.45f, Cyan, TextAlignmentOptions.Center, new Vector2(1f, 0.6f));
+                Box(back, "Lift door", new Vector3(x, 0.02f, BackWallZ - 0.12f), new Vector3(1.16f, 2.36f, 0.05f), _silver);
+                Box(back, "Lift seam", new Vector3(x, 0.02f, BackWallZ - 0.075f), new Vector3(0.02f, 2.36f, 0.02f), _navy, false);
+                Label(back, "G", new Vector3(x, 2.75f, BackWallZ + 0.03f), 0.45f, Cyan, TextAlignmentOptions.Center, new Vector2(1f, 0.6f));
             }
 
-            Label(back, "G", new Vector3(2f, 2.0f, BackWallZ + 0.02f), 3.2f, Navy, TextAlignmentOptions.Center, new Vector2(3.5f, 3.6f));
-            Label(back, "Reception", new Vector3(2f, 0.55f, BackWallZ + 0.02f), 0.22f, Ink2, TextAlignmentOptions.Center, new Vector2(3.5f, 0.4f));
-            Label(back, "Seal the Deal\nBuilding directory\n\nR      Roof\nB      Boardroom\n1–9   Open plan\nG      Reception",
-                new Vector3(14f, 2.2f, BackWallZ + 0.02f), 0.24f, Paper, TextAlignmentOptions.TopLeft, new Vector2(2.6f, 2.2f));
+            Label(back, "G", new Vector3(2f, 1.9f, BackWallZ + 0.03f), 1.4f, Navy, TextAlignmentOptions.Center, new Vector2(2.2f, 2.0f));
+            Label(back, "Reception", new Vector3(2f, 0.72f, BackWallZ + 0.03f), 0.22f, Ink2, TextAlignmentOptions.Center, new Vector2(3.5f, 0.4f));
+            Label(back, "Seal the Deal\nBuilding directory\n\nR      Roof\nB      Boardroom\n1–5   Open plan\nG      Reception",
+                new Vector3(14.3f, 2.55f, BackWallZ + 0.03f), 0.24f, Paper, TextAlignmentOptions.TopLeft, new Vector2(2.8f, 2.2f));
         }
 
         static TextMeshPro Label(Transform parent, string text, Vector3 centre, float size, Color colour, TextAlignmentOptions align, Vector2 box)
@@ -734,35 +650,35 @@ namespace CloseTheDeal.Editor.Lanes
 
             Transform cooler = Group(props, "Water cooler");
             cooler.localPosition = new Vector3(23.3f, 0f, -5f);
-            Box(cooler, "Cabinet", Vector3.zero, new Vector3(0.36f, 1.0f, 0.36f), _paper);
-            Cylinder(cooler, "Bottle", new Vector3(0f, 1.0f, 0f), 0.3f, 0.48f, _glass);
-            Box(cooler, "Tap light", new Vector3(0f, 0.7f, -0.185f), new Vector3(0.04f, 0.04f, 0.01f), _cyan, false);
+            Box(cooler, "Cabinet", new Vector3(0f, 0.005f, 0f), new Vector3(0.36f, 0.99f, 0.36f), _paper);
+            Cylinder(cooler, "Bottle", new Vector3(0f, 1.005f, 0f), 0.3f, 0.48f, _glass);
+            Box(cooler, "Tap light", new Vector3(0f, 0.7f, -0.19f), new Vector3(0.04f, 0.04f, 0.01f), _cyan, false);
 
             Transform copier = Group(props, "Copier");
             copier.localPosition = new Vector3(21.5f, 0f, -14.6f);
-            Box(copier, "Body", Vector3.zero, new Vector3(1.0f, 1.0f, 0.7f), _silver);
-            Box(copier, "Lid", new Vector3(0f, 1.0f, 0f), new Vector3(1.0f, 0.06f, 0.7f), _navy, false);
+            Box(copier, "Body", new Vector3(0f, 0.005f, 0f), new Vector3(1.0f, 0.99f, 0.7f), _silver);
+            Box(copier, "Lid", new Vector3(0f, 1.005f, 0f), new Vector3(1.0f, 0.06f, 0.7f), _navy, false);
             Box(copier, "Tray", new Vector3(0.62f, 0.55f, 0f), new Vector3(0.3f, 0.03f, 0.4f), _paper, false);
-            Box(copier, "Panel light", new Vector3(-0.3f, 1.0f, 0.3f), new Vector3(0.05f, 0.065f, 0.05f), _cyan, false);
+            Box(copier, "Panel light", new Vector3(-0.3f, 1.005f, 0.3f), new Vector3(0.05f, 0.065f, 0.05f), _cyan, false);
 
-            Box(props, "Bench left", new Vector3(5f, 0f, -1.4f), new Vector3(3f, 0.45f, 0.6f), _paper);
-            Box(props, "Bench right", new Vector3(19f, 0f, -1.4f), new Vector3(3f, 0.45f, 0.6f), _paper);
-            Box(props, "Entrance mat", new Vector3(12f, 0.005f, -1.6f), new Vector3(4f, 0.01f, 2f), _navy, false);
+            Box(props, "Bench left", new Vector3(5f, 0.005f, -1.4f), new Vector3(3f, 0.45f, 0.6f), _paper);
+            Box(props, "Bench right", new Vector3(19f, 0.005f, -1.4f), new Vector3(3f, 0.45f, 0.6f), _paper);
+            Box(props, "Entrance mat", new Vector3(12f, 0.006f, -1.6f), new Vector3(4f, 0.01f, 2f), _navy, false);
         }
 
         internal static ReceptionDesk Desk(Transform root, SecretaryLines lines, LobbyRules rules, GameObject character)
         {
             Transform desk = Group(root, "Reception desk");
             desk.localPosition = new Vector3(12f, 0f, -10f);
-            Box(desk, "Front", Vector3.zero, new Vector3(4.2f, 1.1f, 0.7f), _paper);
-            Box(desk, "Cobalt band", new Vector3(0f, 0.2f, 0.36f), new Vector3(4.2f, 0.28f, 0.02f), _cobalt, false);
-            Box(desk, "Counter", new Vector3(0f, 1.1f, 0f), new Vector3(4.4f, 0.05f, 0.9f), _navy);
-            Box(desk, "Screen", new Vector3(-0.9f, 1.15f, -0.25f), new Vector3(0.55f, 0.36f, 0.04f), _navy, false);
-            Box(desk, "Phone", new Vector3(0.9f, 1.15f, 0.05f), new Vector3(0.22f, 0.07f, 0.18f), _navy, false);
-            Label(desk, "Reception", new Vector3(0f, 0.75f, 0.37f), 0.2f, Navy, TextAlignmentOptions.Center, new Vector2(3f, 0.4f));
+            Box(desk, "Front", new Vector3(0f, 0.005f, 0f), new Vector3(4.2f, 1.09f, 0.7f), _paper);
+            Box(desk, "Cobalt band", new Vector3(0f, 0.2f, 0.368f), new Vector3(4.2f, 0.28f, 0.02f), _cobalt, false);
+            Box(desk, "Counter", new Vector3(0f, 1.102f, 0f), new Vector3(4.4f, 0.05f, 0.9f), _navy);
+            Box(desk, "Screen", new Vector3(-1.35f, 1.158f, -0.22f), new Vector3(0.55f, 0.36f, 0.04f), _navy, false);
+            Box(desk, "Phone", new Vector3(0.9f, 1.158f, 0.05f), new Vector3(0.22f, 0.07f, 0.18f), _navy, false);
+            Label(desk, "Reception", new Vector3(0f, 0.75f, 0.375f), 0.2f, Navy, TextAlignmentOptions.Center, new Vector2(3f, 0.4f));
 
             Transform bell = Group(desk, "Bell");
-            bell.localPosition = new Vector3(0.2f, 1.15f, 0.25f);
+            bell.localPosition = new Vector3(0.2f, 1.158f, 0.25f);
             Cylinder(bell, "Bell top", Vector3.zero, 0.09f, 0.05f, _silver);
             Object.DestroyImmediate(bell.GetComponentInChildren<Collider>());
 
@@ -827,19 +743,21 @@ namespace CloseTheDeal.Editor.Lanes
             stand.localPosition = at;
             Color firmColour = rules.FirmColour(firm);
             Material firmMaterial = FirmSignMaterial(firm, firmColour);
-            Box(stand, "Post", Vector3.zero, new Vector3(0.12f, 1.0f, 0.12f), _navy);
-            Box(stand, "Desk top", new Vector3(0f, 1.0f, 0f), new Vector3(0.7f, 0.04f, 0.5f), _navy);
-            Box(stand, "Base", Vector3.zero, new Vector3(0.6f, 0.03f, 0.5f), _navy);
-            Transform sheet = Box(stand, "Sheet", new Vector3(0f, 1.04f, 0f), new Vector3(0.3f, 0.005f, 0.4f), _paper, false).transform;
-            Box(stand, "Sign", new Vector3(0f, 1.3f, -0.6f), new Vector3(1.4f, 1.9f, 0.05f), firmMaterial);
+            Box(stand, "Base", new Vector3(0f, 0.005f, 0f), new Vector3(0.6f, 0.03f, 0.5f), _navy);
+            Box(stand, "Post", new Vector3(0f, 0.04f, 0f), new Vector3(0.12f, 0.96f, 0.12f), _navy);
+            Box(stand, "Desk top", new Vector3(0f, 1.005f, 0f), new Vector3(0.7f, 0.04f, 0.5f), _navy);
+            Transform sheet = Box(stand, "Sheet", new Vector3(0f, 1.052f, 0f), new Vector3(0.3f, 0.005f, 0.4f), _paper, false).transform;
+            Box(stand, "Sign post L", new Vector3(-0.55f, 0.005f, -0.6f), new Vector3(0.05f, 1.32f, 0.05f), _navy);
+            Box(stand, "Sign post R", new Vector3(0.55f, 0.005f, -0.6f), new Vector3(0.05f, 1.32f, 0.05f), _navy);
+            Box(stand, "Sign", new Vector3(0f, 1.32f, -0.6f), new Vector3(1.36f, 1.35f, 0.05f), firmMaterial);
             Color ink = firmColour.grayscale < 0.5f ? Paper : Navy; // Light type on a dark sign, dark type on a light one.
             // A long firm name wraps and shrinks to stay on the sign rather than running off its edge.
-            TextMeshPro title = Label(stand, rules.FirmName(firm), new Vector3(0f, 2.7f, -0.57f), 0.32f, ink, TextAlignmentOptions.Center, new Vector2(1.3f, 0.6f));
+            TextMeshPro title = Label(stand, rules.FirmName(firm), new Vector3(0f, 2.22f, -0.57f), 0.30f, ink, TextAlignmentOptions.Center, new Vector2(1.24f, 0.55f));
             title.textWrappingMode = TextWrappingModes.Normal;
             title.enableAutoSizing = true;
             title.fontSizeMin = 1.5f;
-            title.fontSizeMax = 3.2f;
-            Label(stand, "Sign in here", new Vector3(0f, 2.05f, -0.57f), 0.13f, ink, TextAlignmentOptions.Center, new Vector2(1.3f, 0.3f));
+            title.fontSizeMax = 3.0f;
+            Label(stand, "Sign in here", new Vector3(0f, 1.66f, -0.57f), 0.13f, ink, TextAlignmentOptions.Center, new Vector2(1.24f, 0.3f));
 
             var signIn = stand.gameObject.AddComponent<FirmSignIn>();
             var so = new SerializedObject(signIn);
@@ -854,28 +772,41 @@ namespace CloseTheDeal.Editor.Lanes
         {
             Transform corner = Group(root, "Tailor's corner");
             Kit(corner, "Partition_Glass_4m", 0.2f, 0f, -8.5f);
-            Kit(corner, "Partition_Glass_2m", 4.2f, 0f, -10.5f, -90f);
+            Kit(corner, "Partition_Glass_2m", 4.22f, 0f, -10.52f, -90f);
+            DisableGlassShadows(corner);
 
             Transform mirror = Group(corner, "Mirror");
             mirror.localPosition = new Vector3(0.25f, 0f, -11.5f);
             mirror.localRotation = Quaternion.Euler(0f, 90f, 0f);
-            Box(mirror, "Frame", Vector3.zero, new Vector3(1.2f, 2.3f, 0.06f), _navy);
-            Box(mirror, "Glass", new Vector3(0f, 0.08f, 0.035f), new Vector3(1.05f, 2.14f, 0.01f), _glass, false);
+            Box(mirror, "Frame", new Vector3(0f, 0.005f, 0f), new Vector3(1.2f, 2.3f, 0.06f), _navy);
+            Box(mirror, "Glass", new Vector3(0f, 0.085f, 0.042f), new Vector3(1.05f, 2.14f, 0.01f), _glass, false);
             var mirrorInteract = mirror.gameObject.AddComponent<FittingRoomMirror>();
             var so = new SerializedObject(mirrorInteract);
             so.FindProperty("_focusOffset").vector3Value = new Vector3(0f, 1.3f, 0.05f);
             so.ApplyModifiedPropertiesWithoutUndo();
 
             // A floor disc only: with a collider it was a step in front of the mirror that players climbed or got stuck on.
-            Object.DestroyImmediate(Cylinder(corner, "Plinth", new Vector3(2.2f, 0f, -11.5f), 1.2f, 0.06f, _paper).GetComponent<Collider>());
+            Object.DestroyImmediate(Cylinder(corner, "Plinth", new Vector3(2.2f, 0.005f, -11.5f), 1.2f, 0.06f, _paper).GetComponent<Collider>());
             Box(corner, "Rail", new Vector3(2.4f, 1.75f, -14.8f), new Vector3(2.6f, 0.03f, 0.03f), _silver, false);
-            Box(corner, "Rail post L", new Vector3(1.15f, 0f, -14.8f), new Vector3(0.04f, 1.78f, 0.04f), _silver);
-            Box(corner, "Rail post R", new Vector3(3.65f, 0f, -14.8f), new Vector3(0.04f, 1.78f, 0.04f), _silver);
+            Box(corner, "Rail post L", new Vector3(1.15f, 0.005f, -14.8f), new Vector3(0.04f, 1.78f, 0.04f), _silver);
+            Box(corner, "Rail post R", new Vector3(3.65f, 0.005f, -14.8f), new Vector3(0.04f, 1.78f, 0.04f), _silver);
             Material[] suits = { _navy, _cobalt, _silver, _paper, _navy };
             for (int i = 0; i < suits.Length; i++)
                 Box(corner, "Suit on hanger", new Vector3(1.5f + i * 0.45f, 0.85f, -14.8f), new Vector3(0.08f, 0.88f, 0.5f), suits[i], false);
 
             Label(corner, "Tailoring", new Vector3(2.2f, 2.9f, -8.48f), 0.22f, Navy, TextAlignmentOptions.Center, new Vector2(3f, 0.4f));
+        }
+
+        static void DisableGlassShadows(Transform root)
+        {
+            if (root == null)
+                return;
+            foreach (MeshRenderer mr in root.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                Material mat = mr.sharedMaterial;
+                if (mat != null && mat.name.IndexOf("Glass", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    mr.shadowCastingMode = ShadowCastingMode.Off;
+            }
         }
 
         static void AddCamera()
@@ -888,10 +819,12 @@ namespace CloseTheDeal.Editor.Lanes
             go.transform.SetPositionAndRotation(new Vector3(12f, 1.6f, -1f), Quaternion.Euler(5f, 180f, 0f));
         }
 
-        internal static void SpreadSpawns()
+        internal static void SpreadSpawns() => CreateSpawns(null);
+
+        static Transform[] CreateSpawns(Transform parent)
         {
             var spawner = Object.FindAnyObjectByType<TeamSpawner>();
-            Transform group = Group(null, "Lobby spawns");
+            Transform group = Group(parent, "Lobby spawns");
             var points = new Transform[8];
             for (int i = 0; i < points.Length; i++)
             {
@@ -901,8 +834,12 @@ namespace CloseTheDeal.Editor.Lanes
                 p.localRotation = Quaternion.Euler(0f, 180f, 0f);
                 points[i] = p;
             }
-            spawner.FallbackSpawns = points;
-            EditorUtility.SetDirty(spawner);
+            if (spawner != null)
+            {
+                spawner.FallbackSpawns = points;
+                EditorUtility.SetDirty(spawner);
+            }
+            return points;
         }
 
         internal static void Systems(LobbyRules rules, SecretaryLines lines)
@@ -943,6 +880,8 @@ namespace CloseTheDeal.Editor.Lanes
             var hud = canvasGo.AddComponent<LobbyHud>();
             var hudSo = new SerializedObject(hud);
             hudSo.FindProperty("_tokens").objectReferenceValue = t;
+            hudSo.FindProperty("_readyColour").colorValue = t.Electric;
+            hudSo.FindProperty("_mutedColour").colorValue = t.Ink2;
             BuildBoard(canvasGo.transform, hudSo, rules, t);
             BuildPrompt(canvasGo.transform, hudSo, t);
             BuildSubtitle(canvasGo.transform, hudSo, t);
@@ -969,11 +908,13 @@ namespace CloseTheDeal.Editor.Lanes
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
 
             RectTransform plate = Anchored(go.transform, "Removed", new Vector2(0.5f, 1f), new Vector2(0f, -40f), new Vector2(980f, 64f));
-            PlateUnder(plate);
+            OfficeHudArt.SlantOn(UiKitAssets.Fill(plate, "SlantBand"), t.Paper, true, true);
+            float cutLean = 64f * OfficeHudArt.Slope;
+            OfficeHudArt.Slant(plate, "AmberCut", 0f, 0f, 16f + cutLean, 64f, t.Amber, true, true);
             var group = plate.gameObject.AddComponent<CanvasGroup>();
             group.blocksRaycasts = false;
             var line = UiKitAssets.Instance<UiStatusLine>(CloseTheDeal.Editor.UI.UiKitComponents.StatusLine, plate, "Line");
-            UiKitAssets.Place((RectTransform)line.transform, 24f, 16f, 932f, ((RectTransform)line.transform).sizeDelta.y);
+            UiKitAssets.Place((RectTransform)line.transform, 32f, 16f, 916f, ((RectTransform)line.transform).sizeDelta.y);
 
             var notice = go.AddComponent<LobbyRemovedNotice>();
             UiKitAssets.Set(notice, "_tokens", t);
@@ -990,22 +931,24 @@ namespace CloseTheDeal.Editor.Lanes
             return rect;
         }
 
-        static void PlateUnder(RectTransform parent)
+        static void PlateUnder(RectTransform parent, UiTokens t)
         {
-            var plate = UiKitAssets.Instance<RectTransform>(CloseTheDeal.Editor.UI.UiKitComponents.Plate, parent, "Plate");
-            UiKitAssets.Stretch(plate);
+            RectTransform plate = UiKitAssets.Fill(parent, "Plate");
             plate.SetAsFirstSibling();
+            OfficeHudArt.AeroGlassOn(plate, t, large: true, alpha: 0.96f);
         }
 
         static void BuildBoard(Transform canvas, SerializedObject hud, LobbyRules rules, UiTokens t)
         {
-            // Top left, under the Esc chip: the match HUD owns the top right (briefcase and firm plates).
-            RectTransform board = Anchored(canvas, "Ready board", new Vector2(0f, 1f), new Vector2(24f, -76f), new Vector2(460f, 452f));
-            PlateUnder(board);
+            RectTransform board = Anchored(canvas, "Ready board", new Vector2(0f, 1f), new Vector2(28f, -22f), new Vector2(324f, 242f));
             hud.FindProperty("_board").objectReferenceValue = board.gameObject.AddComponent<CanvasGroup>();
+            OfficeHudArt.AeroGlassOn(board, t, large: true, alpha: 0.95f);
 
-            UiKitAssets.Label(board, "Section", 24f, 16f, 412f, 22f, "RECEPTION  ·  READY BOARD", t.Section, t.Ink3);
-            UiKitAssets.Box(board, "Rule", 24f, 46f, 412f, 1f, t.Hair);
+            UiKitAssets.Box(board, "HeadHair", 12f, 36f, 300f, 1f, OfficeHudArt.BlueprintBorder);
+            TMP_Text section = UiKitAssets.Label(board, "Section", 16f, 10f, 292f, 24f, "RECEPTION", t.Caption, OfficeHudArt.BlueprintCobalt);
+            section.fontSize = 10.5f;
+            section.fontStyle |= FontStyles.UpperCase;
+            section.characterSpacing = 6f;
 
             SerializedProperty names = hud.FindProperty("_firmNames");
             SerializedProperty lists = hud.FindProperty("_firmLists");
@@ -1013,30 +956,43 @@ namespace CloseTheDeal.Editor.Lanes
             names.arraySize = lists.arraySize = marks.arraySize = 2;
             for (int firm = 0; firm < 2; firm++)
             {
-                float top = 60f + firm * 150f;
-                marks.GetArrayElementAtIndex(firm).objectReferenceValue = UiKitAssets.Box(board, "Mark", 24f, top + 9f, 12f, 12f, rules.FirmColour(firm));
-                names.GetArrayElementAtIndex(firm).objectReferenceValue = UiKitAssets.Label(board, "Firm", 46f, top, 390f, 30f, rules.FirmName(firm), t.Item, t.Navy);
-                lists.GetArrayElementAtIndex(firm).objectReferenceValue = UiKitAssets.Label(board, "Members", 46f, top + 34f, 390f, 108f, string.Empty, t.Body, t.Navy, TextAlignmentOptions.TopLeft, true);
+                float top = 46f + firm * 52f;
+                Image mark = UiKitAssets.Img(UiKitAssets.At(board, "Mark", 14f, top + 4f, 3f, 26f), CloseTheDeal.Editor.UI.UiKitArt.White, rules.FirmColour(firm));
+                marks.GetArrayElementAtIndex(firm).objectReferenceValue = mark;
+                TMP_Text firmLabel = UiKitAssets.Label(board, "Firm", 26f, top, 284f, 20f, rules.FirmName(firm), t.Item, t.Navy);
+                firmLabel.fontSize = 14f;
+                names.GetArrayElementAtIndex(firm).objectReferenceValue = firmLabel;
+                TMP_Text memberList = UiKitAssets.Label(board, "Members", 26f, top + 20f, 284f, 30f, string.Empty, t.Body, t.Ink2, TextAlignmentOptions.TopLeft, true);
+                memberList.fontSize = 12.5f;
+                lists.GetArrayElementAtIndex(firm).objectReferenceValue = memberList;
             }
 
-            UiKitAssets.Box(board, "Rule", 24f, 364f, 412f, 1f, t.Hair);
-            hud.FindProperty("_status").objectReferenceValue = UiKitAssets.Label(board, "Next step", 24f, 374f, 412f, 64f, string.Empty, t.Label, t.Ink2, TextAlignmentOptions.TopLeft, true);
+            UiKitAssets.Box(board, "CtaHair", 12f, 154f, 300f, 1f, OfficeHudArt.BlueprintBorder);
+            TMP_Text status = UiKitAssets.Label(board, "Next step", 16f, 162f, 292f, 36f, string.Empty, t.Body, t.Navy, TextAlignmentOptions.TopLeft, true);
+            status.fontSize = 12.5f;
+            hud.FindProperty("_status").objectReferenceValue = status;
+            TMP_Text invite = UiKitAssets.Label(board, "Invite", 16f, 202f, 292f, 24f, string.Empty, t.Label, OfficeHudArt.BlueprintCobalt, TextAlignmentOptions.TopLeft, true);
+            invite.fontSize = 11.5f;
+            hud.FindProperty("_inviteLine").objectReferenceValue = invite;
         }
 
         static void BuildPrompt(Transform canvas, SerializedObject hud, UiTokens t)
         {
-            RectTransform prompt = Anchored(canvas, "Prompt", new Vector2(0.5f, 0f), new Vector2(0f, 236f), new Vector2(620f, 64f));
-            PlateUnder(prompt);
+            RectTransform prompt = Anchored(canvas, "Prompt", new Vector2(0.5f, 0f), new Vector2(0f, 210f), new Vector2(500f, 52f));
+            OfficeHudArt.AeroGlassOn(prompt, t, large: false, alpha: 0.96f);
             hud.FindProperty("_prompt").objectReferenceValue = prompt.gameObject.AddComponent<CanvasGroup>();
 
-            // A key cap drawn from the kit's outline sprite and Label role: the kit's KeyHint is sized
-            // for small footer hints, and the prompt's key has to read from across the room.
-            RectTransform cap = UiKitAssets.At(prompt, "Key", 20f, 12f, 96f, 40f);
-            UiKitAssets.Img(cap, CloseTheDeal.Editor.UI.UiKitArt.Outline1, t.Navy);
-            hud.FindProperty("_promptKey").objectReferenceValue = UiKitAssets.Label(cap, "Text", 0f, 0f, 96f, 40f, string.Empty, t.Label, t.Navy, TextAlignmentOptions.Center);
-            hud.FindProperty("_promptText").objectReferenceValue = UiKitAssets.Label(prompt, "Line", 132f, 0f, 470f, 64f, string.Empty, t.Item, t.Navy);
+            RectTransform cap = UiKitAssets.At(prompt, "Key", 12f, 10f, 76f, 32f);
+            cap.gameObject.AddComponent<Image>();
+            TMP_Text keyLabel = UiKitAssets.Label(cap, "Text", 0f, 0f, 76f, 32f, string.Empty, t.Label, t.Navy, TextAlignmentOptions.Center);
+            keyLabel.fontSize = 13f;
+            OfficeHudArt.StyleKeyCap(cap, keyLabel, t);
+            hud.FindProperty("_promptKey").objectReferenceValue = keyLabel;
+            TMP_Text promptLine = UiKitAssets.Label(prompt, "Line", 102f, 0f, 384f, 52f, string.Empty, t.Item, t.Navy);
+            promptLine.fontSize = 14.5f;
+            hud.FindProperty("_promptText").objectReferenceValue = promptLine;
 
-            Image fill = UiKitAssets.Box(prompt, "Hold", 0f, 60f, 620f, 4f, t.Cobalt, CloseTheDeal.Editor.UI.UiKitArt.White);
+            Image fill = UiKitAssets.Img(UiKitAssets.At(prompt, "Hold", 12f, 46f, 476f, 3f), CloseTheDeal.Editor.UI.UiKitArt.White, OfficeHudArt.BlueprintCobalt);
             fill.type = Image.Type.Filled;
             fill.fillMethod = Image.FillMethod.Horizontal;
             fill.enabled = false;
@@ -1045,12 +1001,16 @@ namespace CloseTheDeal.Editor.Lanes
 
         static void BuildSubtitle(Transform canvas, SerializedObject hud, UiTokens t)
         {
-            RectTransform subtitle = Anchored(canvas, "Subtitle", new Vector2(0.5f, 0f), new Vector2(0f, 104f), new Vector2(1100f, 96f));
-            PlateUnder(subtitle);
+            RectTransform subtitle = Anchored(canvas, "Subtitle", new Vector2(0.5f, 0f), new Vector2(0f, 60f), new Vector2(740f, 76f));
+            OfficeHudArt.AeroGlassOn(subtitle, t, large: false, alpha: 0.96f);
             hud.FindProperty("_subtitle").objectReferenceValue = subtitle.gameObject.AddComponent<CanvasGroup>();
-            UiKitAssets.Box(subtitle, "Bullet", 28f, 20f, 8f, 8f, t.Cobalt);
-            UiKitAssets.Label(subtitle, "Speaker", 46f, 12f, 1020f, 22f, "RECEPTION", t.Caption, t.Ink3);
-            hud.FindProperty("_subtitleText").objectReferenceValue = UiKitAssets.Label(subtitle, "Line", 28f, 38f, 1044f, 52f, string.Empty, t.Body, t.Navy, TextAlignmentOptions.TopLeft, true);
+            RectTransform badge = OfficeHudArt.AeroGel(subtitle, "SpeakerPill", 16f, 10f, 106f, 20f, OfficeHudArt.BlueprintCobalt, t, small: true);
+            TMP_Text speaker = UiKitAssets.Label(badge, "Speaker", 0f, 0f, 106f, 20f, "RECEPTION", t.Caption, Color.white, TextAlignmentOptions.Center);
+            speaker.fontSize = 10f;
+            speaker.characterSpacing = 4f;
+            TMP_Text subLine = UiKitAssets.Label(subtitle, "Line", 16f, 34f, 708f, 36f, string.Empty, t.Body, t.Navy, TextAlignmentOptions.TopLeft, true);
+            subLine.fontSize = 15f;
+            hud.FindProperty("_subtitleText").objectReferenceValue = subLine;
         }
 
         static RectTransform ScreenRoot(Transform canvas, string name)
@@ -1064,18 +1024,18 @@ namespace CloseTheDeal.Editor.Lanes
         {
             int count = Mathf.Clamp(AssetDatabase.LoadAssetAtPath<OutfitCatalog>(CatalogPath).SlotCount, 1, OutfitLoadout.MaxSlots);
             RectTransform root = ScreenRoot(canvas, "Fitting room");
-            float rowsTop = 150f, rowsBottom = rowsTop + count * t.RowHeight;
+            float rowsTop = 158f, rowsBottom = rowsTop + count * t.RowHeight;
             float height = rowsBottom + 300f;
             RectTransform form = Anchored(root, "Form", new Vector2(0f, 0.5f), new Vector2(48f, 0f), new Vector2(660f, height));
-            PlateUnder(form);
+            PlateUnder(form, t);
             var reveal = new List<CanvasGroup>();
 
             RectTransform head = UiKitAssets.RevealLine(form, "Heading");
             reveal.Add(head.GetComponent<CanvasGroup>());
             UiKitAssets.Box(head, "Bullet", 40f, 38f, 8f, 8f, t.Black);
             UiKitAssets.Label(head, "Breadcrumb", 60f, 30f, 560f, 24f, "SEAL THE DEAL  ·  FORM F-1  ·  WARDROBE AMENDMENT", t.Micro, t.Ink3);
-            UiKitAssets.Label(head, "Heading", 40f, 62f, 580f, 56f, "FITTING ROOM", t.Heading, t.Navy);
-            UiKitAssets.Box(head, "Rule", 40f, 136f, 580f, 1f, t.Hair);
+            UiKitAssets.Label(head, "Heading", 40f, 58f, 580f, 76f, "FITTING ROOM", t.Heading, t.Navy);
+            UiKitAssets.Box(head, "Rule", 40f, 144f, 580f, 1f, t.Hair);
 
             RectTransform rows = UiKitAssets.RevealLine(form, "Rows");
             reveal.Add(rows.GetComponent<CanvasGroup>());
@@ -1169,7 +1129,7 @@ namespace CloseTheDeal.Editor.Lanes
         {
             RectTransform root = ScreenRoot(canvas, "Host players");
             RectTransform form = Anchored(root, "Form", new Vector2(0f, 0.5f), new Vector2(48f, 0f), new Vector2(660f, 760f));
-            PlateUnder(form);
+            PlateUnder(form, t);
             var reveal = new List<CanvasGroup>();
 
             RectTransform head = UiKitAssets.RevealLine(form, "Heading");

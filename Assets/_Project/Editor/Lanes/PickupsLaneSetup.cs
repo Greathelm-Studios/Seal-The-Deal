@@ -19,11 +19,9 @@ using UnityEngine.SceneManagement;
 
 namespace CloseTheDeal.Editor.Lanes
 {
-    /// <summary>Additive setup for item profiles/prefabs, prop pickups, ItemCarrier on Player.prefab, and Lane_Pickups.</summary>
+    /// <summary>Additive setup for item profiles/prefabs, prop pickups, and ItemCarrier on Player.prefab.</summary>
     public static class PickupsLaneSetup
     {
-        public const string ScenePath = "Assets/_Project/Scenes/Lanes/Lane_Pickups.unity";
-
         const string ProfileFolder = "Assets/_Project/Profiles/Items";
         const string PrefabFolder = "Assets/_Project/Prefabs/Items";
         const string MaterialFolder = PrefabFolder + "/Materials";
@@ -35,10 +33,6 @@ namespace CloseTheDeal.Editor.Lanes
         const string UnlitShader = "Universal Render Pipeline/Unlit";
 
         const string SwitchboardProfilePath = "Assets/_Project/Profiles/DefaultSwitchboard.asset";
-        const string LaneTowerPath = ProfileFolder + "/LaneTowerFrame.asset";
-        const string EmptyFloorPath = PrefabFolder + "/LaneEmptyFloor.prefab";
-        const int PropsPerFloorCap = 16; // docs/systems/PROPS.md
-        const float LaneTowerGap = 60f;
 
         // The test floor: a slice of office 12 m up, so things can be thrown out of it.
         const float FloorTop = 12f;
@@ -52,16 +46,6 @@ namespace CloseTheDeal.Editor.Lanes
         static readonly Color InkMuted = new(0.92f, 0.93f, 0.95f, 0.75f);
 
         static int PropLayer => GreyboxSceneSetup.PropLayer;
-
-        [MenuItem("Seal the Deal/Lanes/Set Up Pickups")]
-        public static void SetUp()
-        {
-            if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
-                return;
-
-            Assets assets = EnsureAssets();
-            BuildScene(assets);
-        }
 
         /// <summary>Profiles, prefabs and the components on existing prefabs, without touching any scene.</summary>
         [MenuItem("Seal the Deal/Lanes/Set Up Pickups (prefabs only)")]
@@ -787,162 +771,6 @@ namespace CloseTheDeal.Editor.Lanes
             return material;
         }
 
-        static void BuildScene(Assets assets)
-        {
-            if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) != null)
-            {
-                bool rebuild = Application.isBatchMode || EditorUtility.DisplayDialog("Set Up Pickups",
-                    "Lane_Pickups.unity already exists. Rebuild it from scratch? Anything placed or changed in it by hand is lost.", "Rebuild", "Keep it");
-                if (!rebuild)
-                {
-                    Debug.Log("[Pickups] Kept the existing " + ScenePath + ".");
-                    return;
-                }
-            }
-
-            EnsureFolder("Assets/_Project/Scenes", "Lanes");
-            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-
-            BuildRoom();
-            int props = PlaceContents(assets);
-            AddCamera();
-
-            GreyboxSceneSetup.EnsurePlayRig(new Vector3(-1.5f, FloorTop + 0.1f, -3.5f), new Vector3(1.5f, FloorTop + 0.1f, -3.5f));
-            ForceLocalTestMode();
-            BuildPromptCanvas();
-
-            EditorSceneManager.SaveScene(scene, ScenePath);
-            GiveSceneIds(scene);
-            OfficeLook.Apply(askFirst: false);
-            EditorSceneManager.SaveScene(scene);
-
-            string cap = props <= PropsPerFloorCap ? "inside" : "OVER";
-            Debug.Log($"[Pickups] Built {ScenePath}: {props} props on the floor, {cap} the cap of {PropsPerFloorCap}.");
-        }
-
-        static void GiveSceneIds(Scene scene)
-        {
-            MethodInfo create = typeof(NetworkObject).GetMethod("CreateSceneId", BindingFlags.Static | BindingFlags.NonPublic,
-                null, new[] { typeof(Scene), typeof(bool), typeof(int).MakeByRefType() }, null);
-            if (create == null)
-            {
-                Debug.LogError("[Pickups] FishNet no longer has NetworkObject.CreateSceneId; run Tools > Fish-Networking > Utility > Reserialize NetworkObjects on Lane_Pickups.unity by hand or its items will not spawn.");
-                return;
-            }
-
-            object[] args = { scene, true, 0 };
-            create.Invoke(null, args);
-            Debug.Log($"[Pickups] Gave {args[2]} networked scene objects their FishNet scene ids.");
-            EditorSceneManager.MarkSceneDirty(scene);
-            EditorSceneManager.SaveScene(scene);
-        }
-
-        static void BuildRoom()
-        {
-            var room = new GameObject("Office slice").transform;
-            Material floor = Mat("RoomFloor", new Color(0.55f, 0.57f, 0.6f), 0.15f);
-            Material wall = Mat("RoomWall", new Color(0.88f, 0.89f, 0.9f), 0.1f);
-            Material street = Mat("RoomStreet", new Color(0.3f, 0.31f, 0.33f), 0.05f);
-
-            float halfW = FloorWidth * 0.5f;
-            float halfD = FloorDepth * 0.5f;
-            float wallMid = FloorTop + WallHeight * 0.5f;
-
-            Solid(room, "Street", new Vector3(0f, -0.5f, 0f), new Vector3(80f, 1f, 80f), street);
-            Solid(room, "Tower below", new Vector3(0f, (FloorTop - 0.4f) * 0.5f, 0f), new Vector3(FloorWidth, FloorTop - 0.4f, FloorDepth), wall);
-            Solid(room, "Floor slab", new Vector3(0f, FloorTop - 0.2f, 0f), new Vector3(FloorWidth + 0.4f, 0.4f, FloorDepth + 0.4f), floor);
-            Solid(room, "Back wall", new Vector3(0f, wallMid, halfD), new Vector3(FloorWidth, WallHeight, 0.2f), wall);
-            Solid(room, "Left wall", new Vector3(-halfW, wallMid, 0f), new Vector3(0.2f, WallHeight, FloorDepth), wall);
-            Solid(room, "Right wall", new Vector3(halfW, wallMid, 0f), new Vector3(0.2f, WallHeight, FloorDepth), wall);
-            Solid(room, "Window sill", new Vector3(0f, FloorTop + SillHeight * 0.5f, -halfD), new Vector3(FloorWidth, SillHeight, 0.2f), wall);
-            Solid(room, "Window post left", new Vector3(-halfW + 0.3f, wallMid, -halfD), new Vector3(0.6f, WallHeight, 0.2f), wall);
-            Solid(room, "Window post right", new Vector3(halfW - 0.3f, wallMid, -halfD), new Vector3(0.6f, WallHeight, 0.2f), wall);
-
-            var sun = new GameObject("Sun").AddComponent<Light>();
-            sun.type = LightType.Directional;
-            sun.intensity = 1.2f;
-            sun.shadows = LightShadows.Soft;
-            sun.transform.rotation = Quaternion.Euler(52f, -35f, 0f);
-        }
-
-        static void Solid(Transform parent, string name, Vector3 centre, Vector3 size, Material material)
-        {
-            GameObject block = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            block.name = name;
-            block.transform.SetParent(parent, false);
-            block.transform.position = centre;
-            block.transform.localScale = size;
-            block.GetComponent<MeshRenderer>().sharedMaterial = material;
-            block.isStatic = true;
-        }
-
-        static int PlaceContents(Assets assets)
-        {
-            var parent = new GameObject("Props and items").transform;
-            int props = 0;
-
-            GameObject Put(GameObject prefab, string name, float x, float y, float z, float yaw = 0f)
-            {
-                if (prefab == null)
-                    return null;
-
-                var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
-                instance.name = name;
-                instance.transform.SetPositionAndRotation(new Vector3(x, FloorTop + y, z), Quaternion.Euler(0f, yaw, 0f));
-                if (instance.GetComponent<Prop>() != null)
-                    props++;
-                return instance;
-            }
-
-            // Three desks along the back, with the things to pick up laid out on them.
-            Put(assets.Desk, "Desk guns", -5f, 0f, 3.5f);
-            Put(assets.Desk, "Desk cases", 0f, 0f, 3.5f);
-            Put(assets.Desk, "Desk monitor", 5f, 0f, 3.5f);
-            Put(assets.Pistol, "Pistol", -5.45f, DeskTop + 0.02f, 3.4f, 20f);
-            // The AR-15 is left out of this one floor to keep it inside the prop cap with the two
-            // loose props below; the pistol stands for guns here.
-            Put(assets.Tablet, "Tablet", -4.6f, DeskTop + 0.02f, 3.4f, 15f);
-            Put(assets.PlantPot, "Plant Pot", -8.2f, 0f, -3.5f);
-            Put(assets.GrenadeCase, "Grenade Case A", -0.4f, DeskTop + 0.02f, 3.45f);
-            Put(assets.GrenadeCase, "Grenade Case B", 0.4f, DeskTop + 0.02f, 3.45f);
-            Put(assets.Monitor, "Monitor", 5f, DeskTop + 0.02f, 3.6f, 180f);
-
-            Put(assets.Chair, "Chair A", -5f, 0f, 2.2f, 180f);
-            Put(assets.Chair, "Chair B", 0f, 0f, 2.2f, 180f);
-            Put(assets.Chair, "Chair C", 5f, 0f, 2.2f, 180f);
-            Put(assets.Panel, "Cubicle Panel A", -2.5f, 0f, 1.5f, 90f);
-            Put(assets.Panel, "Cubicle Panel B", 2.5f, 0f, 1.5f, 90f);
-            Put(assets.Extinguisher, "Fire Extinguisher", 8.2f, 0f, 0f, -90f);
-            Put(assets.WetFloorSign, "Wet Floor Sign", -8.2f, 0f, 0f, 90f);
-
-            // Practice targets down the right-hand side, clear of the furniture.
-            Put(assets.Dummy, "Dummy A", 6.5f, 0f, -3f, -90f);
-            Put(assets.Dummy, "Dummy B", 6.5f, 0f, -1f, -90f);
-            Put(assets.Dummy, "Dummy C", -6.5f, 0f, -2f, 90f);
-            return props;
-        }
-
-        static void AddCamera()
-        {
-            var go = new GameObject("Main Camera") { tag = "MainCamera" };
-            var cam = go.AddComponent<Camera>();
-            cam.nearClipPlane = 0.05f;
-            cam.fieldOfView = 75f;
-            go.AddComponent<AudioListener>();
-            go.transform.SetPositionAndRotation(new Vector3(0f, FloorTop + 6f, -10f), Quaternion.Euler(35f, 0f, 0f));
-        }
-
-        static void ForceLocalTestMode()
-        {
-            SteamLobby lobby = Object.FindAnyObjectByType<SteamLobby>();
-            if (lobby == null)
-                return;
-
-            var so = new SerializedObject(lobby);
-            GreyboxSceneSetup.SetBool(so, "_forceLocalTestMode", true);
-            so.ApplyModifiedPropertiesWithoutUndo();
-        }
-
         internal static void BuildPromptCanvas() => ItemHudSetup.AddToOpenScene();
 
         internal static class ItemHudSetup
@@ -1307,7 +1135,7 @@ namespace CloseTheDeal.Editor.Lanes
     using FishNet;
     using UnityEngine.InputSystem.LowLevel;
 
-    /// <summary>Batch Play Mode verification runner for pickups in Lane_Pickups.unity.</summary>
+    /// <summary>Batch Play Mode verification runner for pickups in the target scene.</summary>
     public static class PickupsLaneRun
     {
         const string ActiveKey = "PickupsLaneRun.Active";
@@ -1331,13 +1159,6 @@ namespace CloseTheDeal.Editor.Lanes
         static float _nextFrameAt;
         static int _frame;
 
-        [MenuItem("Seal the Deal/Lanes/Run Pickups Check")]
-        static void RunFromMenu()
-        {
-            if (EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
-                Begin("solo", "Temp/PickupsRun");
-        }
-
         public static void RunFromShell() => Begin(Arg("-pickupsRole") ?? "solo", Arg("-pickupsOut") ?? "Temp/PickupsRun");
 
         static string Arg(string name)
@@ -1356,17 +1177,9 @@ namespace CloseTheDeal.Editor.Lanes
             _failures = 0;
             _frame = 0;
             _recording = false;
+            EditorSceneManager.OpenScene(Arg("-pickupsScene") ?? CloseTheDeal.Editor.FloorRace.FloorRaceSceneSetup.ScenePath, OpenSceneMode.Single);
             if (role == "hud")
-            {
-                // The item HUD as players will see it: in the integration scene, put in for this run
-                // only (the scene file is not saved).
-                EditorSceneManager.OpenScene(Arg("-pickupsScene") ?? CloseTheDeal.Editor.FloorRace.FloorRaceSceneSetup.ScenePath, OpenSceneMode.Single);
                 PickupsLaneSetup.ItemHudSetup.AddToOpenScene();
-            }
-            else
-            {
-                EditorSceneManager.OpenScene(PickupsLaneSetup.ScenePath, OpenSceneMode.Single);
-            }
 
             SessionState.SetBool(ActiveKey, true);
             SessionState.SetString(RoleKey, role);

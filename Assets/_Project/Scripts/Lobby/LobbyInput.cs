@@ -16,6 +16,12 @@ namespace CloseTheDeal.Lobby
         /// <summary>Turn the character in the fitting room: keys and stick give -1..1, the mouse gives its movement.</summary>
         public static InputAction Rotate { get; private set; }
         public static InputAction RotatePointer { get; private set; }
+        /// <summary>Opens Steam's invite overlay from Reception when online.</summary>
+        public static InputAction Invite { get; private set; }
+        /// <summary>Copies the active lobby's room code to clipboard from Reception.</summary>
+        public static InputAction CopyCode { get; private set; }
+        /// <summary>Ready up / toggle ready or host-start match from anywhere in Reception.</summary>
+        public static InputAction QuickReady { get; private set; }
 
         /// <summary>
         /// True while the mouse is captured, which is exactly while no menu is open (GameMenu owns
@@ -66,6 +72,7 @@ namespace CloseTheDeal.Lobby
 
             Cancel = _map.AddAction("Cancel", InputActionType.Button);
             Cancel.AddBinding("<Keyboard>/backspace");
+            Cancel.AddBinding("<Keyboard>/escape");
             Cancel.AddBinding("<Gamepad>/buttonEast");
 
             // Moving through a form is the UI kit's navigation (the UI map), not lane actions.
@@ -80,6 +87,17 @@ namespace CloseTheDeal.Lobby
 
             RotatePointer = _map.AddAction("RotatePointer", InputActionType.PassThrough);
             RotatePointer.AddBinding("<Mouse>/delta/x");
+
+            Invite = _map.AddAction("Invite", InputActionType.Button);
+            Invite.AddBinding("<Keyboard>/i");
+
+            CopyCode = _map.AddAction("CopyCode", InputActionType.Button);
+            CopyCode.AddBinding("<Keyboard>/k");
+
+            QuickReady = _map.AddAction("QuickReady", InputActionType.Button);
+            QuickReady.AddBinding("<Keyboard>/enter");
+            QuickReady.AddBinding("<Keyboard>/numpadEnter");
+            QuickReady.AddBinding("<Gamepad>/buttonWest");
 
             _map.actionTriggered += OnTriggered;
         }
@@ -101,6 +119,9 @@ namespace CloseTheDeal.Lobby
             HostPanel = null;
             Rotate = null;
             RotatePointer = null;
+            Invite = null;
+            CopyCode = null;
+            QuickReady = null;
             UsingGamepad = false;
 #if UNITY_EDITOR
             EditorForceCaptured = false;

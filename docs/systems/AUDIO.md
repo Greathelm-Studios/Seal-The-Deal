@@ -60,7 +60,7 @@ Because match towers are procedurally assembled from floor templates and glass p
 
 ### Fallback `AudioListener`
 
-Scenes without a camera listener (`KitOffice.unity`, `Lane_Lobby.unity`, `Lane_Title.unity`) automatically activate `SoundSystem`'s fallback `AudioListener` (following `Camera.main`) and disable it the moment any real scene listener becomes active, calling `SteamAudioManager.NotifyAudioListenerChanged()`.
+Scenes without a camera listener (`KitOffice.unity`) automatically activate `SoundSystem`'s fallback `AudioListener` (following `Camera.main`) and disable it the moment any real scene listener becomes active, calling `SteamAudioManager.NotifyAudioListenerChanged()`.
 
 ## Scripts
 

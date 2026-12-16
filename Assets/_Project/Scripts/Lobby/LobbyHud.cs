@@ -1,4 +1,5 @@
 using System.Text;
+using CloseTheDeal.Net;
 using CloseTheDeal.Player;
 using CloseTheDeal.UI;
 using TMPro;
@@ -16,6 +17,7 @@ namespace CloseTheDeal.Lobby
         [SerializeField] TMP_Text[] _firmLists = new TMP_Text[2];
         [SerializeField] Image[] _firmMarks = new Image[2];
         [SerializeField] TMP_Text _status;
+        [SerializeField] TMP_Text _inviteLine;
 
         [Header("Prompt")]
         [SerializeField] CanvasGroup _prompt;
@@ -33,21 +35,27 @@ namespace CloseTheDeal.Lobby
 
         [Header("Look")]
         [Tooltip("Colour of the 'Ready' mark on the board.")]
-        [SerializeField] Color _readyColour = new(0.141f, 0.310f, 0.725f, 1f);
+        [SerializeField] Color _readyColour = new(0.157f, 0.475f, 0.937f, 1f);
 
         [Tooltip("Colour of secondary board text.")]
-        [SerializeField] Color _mutedColour = new(0.290f, 0.329f, 0.408f, 1f);
+        [SerializeField] Color _mutedColour = new(0.263f, 0.294f, 0.380f, 1f);
 
 
         LobbyRoster _roster;
         LobbyInteractor _interactor;
+        SteamLobby _lobby;
         readonly StringBuilder _builder = new(256);
         readonly StringBuilder _names = new(96);
         string _shownPrompt;
         string _interactKey;
         float _shownFill = -2f;
         float _subtitleUntil = -1f;
+        string _inviteFeedback;
+        float _inviteFeedbackUntil = -1f;
         bool _boardDirty = true;
+        bool _wasInReception;
+        float _quickReadyAfter;
+        int _shownCountdown = -1;
         string _readyHex;
         string _mutedHex;
 
@@ -97,8 +105,56 @@ namespace CloseTheDeal.Lobby
             if (_interactKey == null && LobbyInput.Interact != null)
                 RefreshInput();
             Hook();
-            bool inReception = _roster != null && PlayerMotor.Local != null && LobbyInput.Captured
+            bool inReception = _roster != null && !_roster.RunInProgress && PlayerMotor.Local != null && LobbyInput.Captured
                 && (_interactor == null || !_interactor.Blocked);
+
+            if (inReception && !_wasInReception)
+                _quickReadyAfter = Time.unscaledTime + 0.25f;
+
+            int countdown = _roster != null && _roster.Launching ? _roster.LaunchCountdownInt : 0;
+            if (countdown != _shownCountdown)
+            {
+                if (countdown > 0 && inReception)
+                    UiSound.Play(UiSoundEvent.Focus);
+                _shownCountdown = countdown;
+                _boardDirty = true;
+            }
+
+            if (!string.IsNullOrEmpty(_inviteFeedback) && Time.unscaledTime >= _inviteFeedbackUntil)
+            {
+                _inviteFeedback = null;
+                _inviteFeedbackUntil = -1f;
+                _boardDirty = true;
+            }
+
+            if (inReception && _wasInReception && Time.unscaledTime >= _quickReadyAfter && _roster != null)
+            {
+                if (LobbyInput.QuickReady != null && LobbyInput.QuickReady.WasPressedThisFrame())
+                    HandleQuickReady();
+            }
+
+            if (inReception && _lobby != null)
+            {
+                if (LobbyInput.Invite != null && LobbyInput.Invite.WasPressedThisFrame() && !_lobby.LocalMode)
+                {
+                    if (_lobby.CanInviteViaOverlay)
+                        _lobby.Invite();
+                    else if (_lobby.CopyRoomCode())
+                    {
+                        _inviteFeedback = "Room code " + _lobby.RoomCode + " copied.";
+                        _inviteFeedbackUntil = Time.unscaledTime + 3.5f;
+                        _boardDirty = true;
+                    }
+                }
+                else if (LobbyInput.CopyCode != null && LobbyInput.CopyCode.WasPressedThisFrame() && _lobby.CopyRoomCode())
+                {
+                    _inviteFeedback = "Room code " + _lobby.RoomCode + " copied.";
+                    _inviteFeedbackUntil = Time.unscaledTime + 3.5f;
+                    _boardDirty = true;
+                }
+            }
+
+            _wasInReception = inReception;
 
             if (_boardDirty && _roster != null)
                 RebuildBoard();
@@ -108,10 +164,55 @@ namespace CloseTheDeal.Lobby
             Fade(_subtitle, Time.unscaledTime < _subtitleUntil && PlayerMotor.Local != null);
         }
 
+        void HandleQuickReady()
+        {
+            if (!_roster.TryGetLocal(out LobbyMember me) || me.State == MemberState.Fitting)
+                return;
+
+            if (_roster.Launching)
+            {
+                if (_roster.IsLocalHost)
+                {
+                    _roster.RequestCancelLaunch();
+                    UiSound.Play(UiSoundEvent.Back);
+                }
+                return;
+            }
+
+            if (_roster.IsLocalHost)
+            {
+                if (_roster.Count == 1 || me.State == MemberState.Ready || _roster.ReadyCount >= _roster.Count)
+                {
+                    _roster.RequestLaunch();
+                    UiSound.Play(UiSoundEvent.Confirm);
+                }
+                else
+                {
+                    _roster.RequestReady(true);
+                    UiSound.Play(UiSoundEvent.Confirm);
+                }
+                return;
+            }
+
+            bool nextReady = me.State != MemberState.Ready;
+            _roster.RequestReady(nextReady);
+            UiSound.Play(nextReady ? UiSoundEvent.Confirm : UiSoundEvent.Back);
+        }
+
         void Hook()
         {
             if (_interactor == null)
                 _interactor = LobbyInteractor.Instance;
+
+            if (_lobby == null)
+            {
+                _lobby = FindAnyObjectByType<SteamLobby>();
+                if (_lobby != null)
+                {
+                    _lobby.OnChanged += MarkDirty;
+                    _boardDirty = true;
+                }
+            }
 
             LobbyRoster roster = LobbyRoster.Instance;
             if (roster == _roster)
@@ -128,6 +229,8 @@ namespace CloseTheDeal.Lobby
         {
             if (_roster != null)
                 _roster.OnChanged -= MarkDirty;
+            if (_lobby != null)
+                _lobby.OnChanged -= MarkDirty;
         }
 
         void MarkDirty() => _boardDirty = true;
@@ -158,6 +261,26 @@ namespace CloseTheDeal.Lobby
             }
 
             _status.text = StatusLine(rules, haveMe, me);
+            if (_inviteLine != null)
+                _inviteLine.text = InviteLine();
+        }
+
+        string InviteLine()
+        {
+            if (!string.IsNullOrEmpty(_inviteFeedback))
+                return _inviteFeedback;
+            if (_lobby == null || _lobby.LocalMode)
+                return string.Empty;
+            if (!string.IsNullOrEmpty(_lobby.RoomCode))
+            {
+                return _lobby.CanInviteViaOverlay
+                    ? "ROOM CODE  <b>" + _lobby.RoomCode + "</b>   ·   [I] Invite   ·   [K] Copy"
+                    : "ROOM CODE  <b>" + _lobby.RoomCode + "</b>   ·   [K] Copy code";
+            }
+
+            return _lobby.CanInviteViaOverlay
+                ? "[I] Invite friends via Steam"
+                : "Friends can join from your name in Steam.";
         }
 
         void AppendRow(LobbyMember member, bool isMe)
@@ -186,33 +309,32 @@ namespace CloseTheDeal.Lobby
             if (!haveMe)
                 return "Joining reception.";
 
-            LobbyStep step = _roster.StepFor(me, _roster.IsLocalHost);
-            switch (step)
-            {
-                case LobbyStep.Fitting:
-                    return "You are in the fitting room. Keep the outfit or put it back to continue.";
-                case LobbyStep.ReadyUp:
-                    return "You are with " + rules.FirmName(me.Firm) + ". Ready up at the reception desk. To change firm, use a sign-in stand.";
-                case LobbyStep.WaitForOthers:
-                    return "Ready. Waiting for " + NotReadyNames() + ".";
-                case LobbyStep.StartRun:
-                    return "Everyone is ready. Hold " + _interactKey + " at the desk to start the run.";
-                case LobbyStep.StartShortHanded:
-                    return ShortHandedLine(rules);
-                case LobbyStep.WaitForHost:
-                    return "Everyone is ready. Waiting for the host to start the run.";
-                default:
-                    return "The run has started.";
-            }
-        }
+            string key = UiGlyphs.OnPad ? "X" : "Enter";
+            string deskKey = string.IsNullOrEmpty(_interactKey) ? "F" : _interactKey;
 
-        string ShortHandedLine(LobbyRules rules)
-        {
-            StartBlock problem = _roster.FirmProblem();
-            string why = problem == StartBlock.NeedBothFirms
-                ? rules.FirmName(_roster.SmallerFirm()) + " has nobody"
-                : "The firms are uneven";
-            return "Everyone is ready. " + why + ". Hold " + _interactKey + " at the desk twice to start anyway.";
+            if (_roster.Launching)
+            {
+                return _roster.IsLocalHost
+                    ? "<b><color=#" + _readyHex + ">STARTING IN " + _roster.LaunchCountdownInt + "...</color></b>   [" + key + "] Cancel"
+                    : "<b><color=#" + _readyHex + ">STARTING IN " + _roster.LaunchCountdownInt + "...</color></b>   Get ready for Floor 1.";
+            }
+
+            if (me.State == MemberState.Fitting)
+                return "You are in the fitting room. Keep the outfit or put it back to continue.";
+            if (_roster.IsLocalHost && _roster.Count == 1)
+                return "<b>[" + key + "] Start match</b>   or press [" + deskKey + "] at the reception desk.";
+            if (me.State != MemberState.Ready)
+                return "<b>[" + key + "] Ready up</b>   or [" + deskKey + "] at the desk. Use a stand to switch firm.";
+            if (_roster.IsLocalHost)
+            {
+                return _roster.ReadyCount >= _roster.Count
+                    ? "Everyone is ready.   <b>[" + key + "] Start match</b>   (or [" + deskKey + "] at desk)"
+                    : "Ready. Waiting for " + NotReadyNames() + ".   <b>[" + key + "] Start anyway</b>";
+            }
+
+            return _roster.ReadyCount >= _roster.Count
+                ? "Everyone is ready. Waiting for host to start.   [" + key + "] Unready"
+                : "Ready. Waiting for " + NotReadyNames() + ".   [" + key + "] Unready";
         }
 
         string NotReadyNames()

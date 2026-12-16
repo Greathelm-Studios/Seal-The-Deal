@@ -122,6 +122,8 @@ Find the local player's `WeaponHolder` and `Health` on `PlayerMotor.Local`.
 
 **Sounds.** `CombatSounds` plays the magazine-out and magazine-in clips at 15% and 60% of the regular magazine-change time. On the pistol the slide clip plays when the hand releases, 1.16 seconds into the empty reload. The rifle plays its existing finish cue on every reload. Other effects include positional shots, impacts, dry fire, draw and glass shatter, and local hurt, death, respawn and HUD feedback.
 
+- **Pistol reload audio.** `Weapon_PistolMagOut.wav`, `Weapon_PistolMagIn.wav` and `Weapon_ReloadSlide.wav` are mono 48 kHz clips made with `earshot` from public-domain recordings (`switch/push`, `lock/latch`, `slide/panel`, `click/thock`, `gun/reload`). The rifle uses its shared magazine and charge sounds.
+
 - **Pistol audio (2026-11-28, mono 48 kHz WAVs; measured and QA-checked, not yet listened to by a human in Play Mode):**
   - `Weapon_PistolShot.wav`: layered `lumina-sfx` design (`pistol-9mm`, `arcade-sidearm-dry-paper-target-report`, `small-door-latch-close` slide snap; CC0-1.0 recordings by TheGreenEyedGhost, fthgurdy, chewiesmissus on Freesound).
   - `Weapon_PistolMagOut.wav`, `Weapon_PistolMagIn.wav`, `Weapon_ReloadSlide.wav`: `earshot` recipes built from public-domain recordings (`switch/push`, `lock/latch`, `slide/panel`, `click/thock`, `gun/reload`). `AR15.asset` keeps the shared `Weapon_ReloadMagOut.wav` / `Weapon_ReloadMagIn.wav` / `Weapon_ReloadCharge.wav` placeholders.

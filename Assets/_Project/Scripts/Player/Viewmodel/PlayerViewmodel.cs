@@ -407,7 +407,6 @@ namespace CloseTheDeal.Player
 
             _active = true;
             _bodyViewAttached = false;
-            _motor.SetOwnBodyShown(true);
             AttachBodyViewCamera();
             RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
         }
@@ -421,8 +420,10 @@ namespace CloseTheDeal.Player
             if (eye == null || _head == null)
                 return;
 
+            _motor.SetOwnBodyShown(true);
             eye.SetBodyView(_head, _profile.BodyViewHeadFollow, _profile.BodyViewSmoothing, _profile.BodyViewForward, _profile.BodyViewMaxOffset);
             _bodyViewAttached = true;
+            Debug.Log($"[SpawnDiag] Viewmodel attached: owner={_motor.OwnerId} player={_motor.transform.position} cam={eye.transform.position} head={_head.position}");
         }
 
         void Hide()
@@ -450,7 +451,7 @@ namespace CloseTheDeal.Player
             if (_active && !fitting && !ragdollView && _head != null && rendering == _baseCamera && _profile.BodyViewHeadClip > 0f)
             {
                 Vector3 centre = _head.position + _head.up * HeadClipCenterUp;
-                float r = _profile.BodyViewHeadClip;
+                float r = Mathf.Clamp(Mathf.Max(_profile.BodyViewHeadClip, Vector3.Distance(centre, _baseCamera.transform.position) + 0.12f), _profile.BodyViewHeadClip, 0.34f);
                 Shader.SetGlobalVector(BodyViewHeadSphereId, new Vector4(centre.x, centre.y, centre.z, r * r));
             }
             else

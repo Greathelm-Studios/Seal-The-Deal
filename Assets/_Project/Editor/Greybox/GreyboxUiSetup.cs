@@ -2,65 +2,19 @@ using CloseTheDeal.Net;
 using CloseTheDeal.UI;
 using TMPro;
 using UnityEditor;
-using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
 
 namespace CloseTheDeal.Editor.Greybox
 {
-    /// <summary>Builds the playtest GameUI canvas and hands off to UiKitSetup.EnsureInOpenScene.</summary>
+    /// <summary>Builds the minimal GameUI canvas and hands off to UiKitSetup.EnsureInOpenScene.</summary>
     public static class GreyboxUiSetup
     {
-        const string ScenePath = "Assets/_Project/Scenes/Greybox.unity";
         const string CanvasName = "GameUI";
         const string OldCanvasName = "LobbyCanvas";
 
-        // Palette. Contrast: Text on Card 15.6:1, Muted on Card 7.5:1, PrimaryText on Primary 10:1,
-        // Text on Secondary 11.6:1. HUD text sits on a dark chip.
-        static readonly Color Dim = new(0.02f, 0.03f, 0.05f, 0.72f);
-        static readonly Color Card = new(0.09f, 0.10f, 0.13f, 0.98f);
-        static readonly Color Divider = new(0.17f, 0.19f, 0.23f, 1f);
         static readonly Color Text = new(0.95f, 0.95f, 0.96f, 1f);
-        static readonly Color Muted = new(0.64f, 0.67f, 0.71f, 1f);
-        static readonly Color Primary = new(0.94f, 0.71f, 0.30f, 1f);
-        static readonly Color PrimaryText = new(0.10f, 0.08f, 0.02f, 1f);
-        static readonly Color Secondary = new(0.17f, 0.19f, 0.23f, 1f);
-
-        const float CardWidth = 720f;
-        const float PrimaryHeight = 64f;
-        const float ControlHeight = 56f;
-
-        [MenuItem("Seal the Deal/Greybox/Rebuild Game UI")]
-        public static void RebuildGameUi()
-        {
-            // Scene objects can't carry the generated-asset fingerprint, so ask instead. Batch runs (UI preview capture) skip the question.
-            if (!Application.isBatchMode && !EditorUtility.DisplayDialog(
-                    "Rebuild Game UI",
-                    "This deletes the game menu and HUD in Greybox.unity and builds them fresh from the tool. Any hand edits to them are lost.",
-                    "Rebuild", "Cancel"))
-                return;
-
-            if (EditorSceneManager.GetActiveScene().path != ScenePath)
-            {
-                if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
-                    return;
-                EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
-            }
-
-            SteamLobby lobby = Object.FindAnyObjectByType<SteamLobby>();
-            if (lobby == null)
-            {
-                Debug.LogError("[UI] No SteamLobby in the scene. Run Seal the Deal > Greybox > Set Up Scene first.");
-                return;
-            }
-
-            DestroyNamed(CanvasName);
-            DestroyNamed(OldCanvasName);
-            Build(lobby);
-            CloseTheDeal.Editor.UI.UiKitSetup.EnsureInOpenScene();
-            SaveScene();
-        }
 
         /// <summary>Adds GameUI when missing, replacing legacy LobbyCanvas/JoinCodeGroup setups, and ensures UI kit.</summary>
         public static void Ensure(SteamLobby lobby)
@@ -148,7 +102,7 @@ namespace CloseTheDeal.Editor.Greybox
         {
             if (!TextMeshProReady())
             {
-                Debug.LogError("[UI] TextMeshPro essentials are missing. Run Seal the Deal > Greybox > Import TextMeshPro Essentials, then Rebuild Game UI.");
+                Debug.LogError("[UI] TextMeshPro essentials are missing. Run Seal the Deal > Greybox > Import TextMeshPro Essentials.");
                 return;
             }
 
@@ -164,28 +118,20 @@ namespace CloseTheDeal.Editor.Greybox
             scaler.screenMatchMode = UnityEngine.UI.CanvasScaler.ScreenMatchMode.Expand;
             canvasGo.AddComponent<UnityEngine.UI.GraphicRaycaster>();
 
-            var refs = new MenuRefs();
-            refs.Hud = BuildHud(canvasGo.transform, out TMP_Text readout);
-            refs.Menu = BuildMenu(canvasGo.transform, refs);
+            GameObject hudRoot = BuildHud(canvasGo.transform, out TMP_Text readout);
 
             var menu = canvasGo.AddComponent<GameMenu>();
-            Wire(menu, lobby, refs);
+            var so = new SerializedObject(menu);
+            GreyboxSceneSetup.SetReference(so, "_lobby", lobby);
+            GreyboxSceneSetup.SetReference(so, "_hudRoot", hudRoot);
+            so.ApplyModifiedPropertiesWithoutUndo();
 
             var hud = canvasGo.AddComponent<PredictionDebugHud>();
             var serializedHud = new SerializedObject(hud);
             GreyboxSceneSetup.SetReference(serializedHud, "_text", readout);
             serializedHud.ApplyModifiedPropertiesWithoutUndo();
 
-            Debug.Log("[UI] Built the game menu and HUD.");
-        }
-
-        sealed class MenuRefs
-        {
-            public GameObject Hud, Menu;
-            public TMP_Text Mode, Status;
-            public GameObject StartSection, GameSection;
-            public UnityEngine.UI.Button Host, JoinLocal, Invite, Resume, Leave;
-            public TMP_Text JoinHint, InviteHint, Players;
+            Debug.Log("[UI] Built minimal GameUI.");
         }
 
         static GameObject BuildHud(Transform canvas, out TMP_Text readout)
@@ -215,139 +161,6 @@ namespace CloseTheDeal.Editor.Greybox
             return text;
         }
 
-        static GameObject BuildMenu(Transform canvas, MenuRefs r)
-        {
-            GameObject menu = Stretch(canvas, "Menu");
-            var dim = menu.AddComponent<UnityEngine.UI.Image>();
-            dim.color = Dim; // Also blocks clicks from reaching anything behind the menu.
-
-            var card = new GameObject("Card", typeof(RectTransform));
-            card.transform.SetParent(menu.transform, false);
-            var cardRect = (RectTransform)card.transform;
-            cardRect.anchorMin = cardRect.anchorMax = cardRect.pivot = new Vector2(0.5f, 0.5f);
-            cardRect.sizeDelta = new Vector2(CardWidth, 0f);
-            card.AddComponent<UnityEngine.UI.Image>().color = Card;
-            Column(card, 14f, new RectOffset(48, 48, 44, 44));
-            var fitter = card.AddComponent<UnityEngine.UI.ContentSizeFitter>();
-            fitter.verticalFit = UnityEngine.UI.ContentSizeFitter.FitMode.PreferredSize;
-
-            Row(Label(card.transform, "Title", "<b>SEAL THE DEAL</b>", 40, Text), 48f);
-            Row(Label(card.transform, "Subtitle", "Greybox playtest", 18, Muted), 24f);
-            r.Mode = Row(Label(card.transform, "Mode", "Starting...", 18, Muted), 24f);
-            Rule(card.transform);
-
-            r.Status = Label(card.transform, "Status", "Starting...", 22, Text);
-            r.Status.textWrappingMode = TextWrappingModes.Normal;
-            Row(r.Status, 60f); // Two lines reserved, so the card doesn't jump as messages change.
-
-            BuildStartSection(card.transform, r);
-            BuildGameSection(card.transform, r);
-
-            Rule(card.transform);
-            TMP_Text controls = Label(card.transform, "Controls",
-                "<b>WASD</b> move    <b>Shift</b> sprint    <b>Mouse</b> look\n" +
-                "<b>Space</b> jump, hold to keep hopping    <b>Space at a ledge</b> climb\n" +
-                "<b>Ctrl or C</b> crouch; at a run, slide    <b>Left click</b> fire    <b>F1</b> controls    <b>Esc</b> menu\n" +
-                "<b>Pad</b>  sticks move and look    <b>A</b> jump    <b>B</b> crouch    <b>L3</b> sprint\n" +
-                "<b>RT</b> fire    <b>Start</b> menu",
-                17, Muted);
-            controls.lineSpacing = 12f;
-            Row(controls, 140f);
-            return menu;
-        }
-
-        static void BuildStartSection(Transform card, MenuRefs r)
-        {
-            r.StartSection = Section(card, "StartSection", 16f);
-            Transform s = r.StartSection.transform;
-
-            r.Host = Button(s, "HostButton", "Host game", primary: true, PrimaryHeight);
-            r.JoinHint = Hint(s, "JoinHint", "To join a friend, accept their invite, or pick <b>Join Game</b> on their name in your Steam friends list.");
-            r.JoinLocal = Button(s, "JoinLocalButton", "Join game on this PC", primary: false, ControlHeight);
-        }
-
-        static void BuildGameSection(Transform card, MenuRefs r)
-        {
-            r.GameSection = Section(card, "GameSection", 12f);
-            Transform s = r.GameSection.transform;
-
-            r.Players = Row(Label(s, "Players", string.Empty, 20, Text), 28f);
-            r.Invite = Button(s, "InviteButton", "Invite with the Steam overlay", primary: false, ControlHeight);
-            r.InviteHint = Hint(s, "InviteHint", "Friends can join from your name in their Steam friends list.");
-            r.Resume = Button(s, "ResumeButton", "Back to game", primary: true, PrimaryHeight);
-            r.Leave = Button(s, "LeaveButton", "Leave game", primary: false, ControlHeight);
-        }
-
-        static TMP_Text Hint(Transform parent, string name, string content)
-        {
-            TMP_Text hint = Label(parent, name, content, 18, Muted);
-            hint.textWrappingMode = TextWrappingModes.Normal;
-            return Row(hint, 48f);
-        }
-
-        static void Wire(GameMenu menu, SteamLobby lobby, MenuRefs r)
-        {
-            var so = new SerializedObject(menu);
-            GreyboxSceneSetup.SetReference(so, "_lobby", lobby);
-            GreyboxSceneSetup.SetReference(so, "_menuRoot", r.Menu);
-            GreyboxSceneSetup.SetReference(so, "_hudRoot", r.Hud);
-            GreyboxSceneSetup.SetReference(so, "_modeText", r.Mode);
-            GreyboxSceneSetup.SetReference(so, "_statusText", r.Status);
-            GreyboxSceneSetup.SetReference(so, "_startSection", r.StartSection);
-            GreyboxSceneSetup.SetReference(so, "_hostButton", r.Host);
-            GreyboxSceneSetup.SetReference(so, "_joinHint", r.JoinHint.gameObject);
-            GreyboxSceneSetup.SetReference(so, "_joinLocalButton", r.JoinLocal);
-            GreyboxSceneSetup.SetReference(so, "_gameSection", r.GameSection);
-            GreyboxSceneSetup.SetReference(so, "_playersText", r.Players);
-            GreyboxSceneSetup.SetReference(so, "_inviteButton", r.Invite);
-            GreyboxSceneSetup.SetReference(so, "_inviteHint", r.InviteHint.gameObject);
-            GreyboxSceneSetup.SetReference(so, "_resumeButton", r.Resume);
-            GreyboxSceneSetup.SetReference(so, "_leaveButton", r.Leave);
-            so.ApplyModifiedPropertiesWithoutUndo();
-        }
-
-        static UnityEngine.UI.Button Button(Transform parent, string name, string label, bool primary, float height, float width = -1f)
-        {
-            GameObject go = TMP_DefaultControls.CreateButton(new TMP_DefaultControls.Resources());
-            go.name = name;
-            go.transform.SetParent(parent, false);
-
-            var image = go.GetComponent<UnityEngine.UI.Image>();
-            image.sprite = null; // Flat.
-            image.color = primary ? Primary : Secondary;
-
-            var button = go.GetComponent<UnityEngine.UI.Button>();
-            button.colors = Tints();
-
-            var text = go.GetComponentInChildren<TMP_Text>();
-            text.text = label;
-            text.fontSize = 22;
-            text.fontStyle = FontStyles.Bold;
-            text.characterSpacing = -2f; // The default font's synthetic bold spaces letters wide.
-            text.color = primary ? PrimaryText : Text;
-            text.raycastTarget = false;
-
-            if (width > 0f)
-                Size(go, height, preferredWidth: width);
-            else
-                Size(go, height);
-            return button;
-        }
-
-        static UnityEngine.UI.ColorBlock Tints()
-        {
-            return new UnityEngine.UI.ColorBlock
-            {
-                normalColor = new Color(0.86f, 0.86f, 0.86f, 1f),
-                highlightedColor = Color.white,
-                pressedColor = new Color(0.7f, 0.7f, 0.7f, 1f),
-                selectedColor = Color.white,
-                disabledColor = new Color(0.6f, 0.6f, 0.6f, 0.4f),
-                colorMultiplier = 1f,
-                fadeDuration = 0.08f
-            };
-        }
-
         static TMP_Text Label(Transform parent, string name, string content, float size, Color color)
         {
             var go = new GameObject(name, typeof(RectTransform));
@@ -362,68 +175,6 @@ namespace CloseTheDeal.Editor.Greybox
             text.overflowMode = TextOverflowModes.Ellipsis;
             text.alignment = TextAlignmentOptions.MidlineLeft;
             return text;
-        }
-
-        static TMP_Text Row(TMP_Text text, float height)
-        {
-            Size(text.gameObject, height);
-            return text;
-        }
-
-        static void Rule(Transform parent)
-        {
-            var go = new GameObject("Divider", typeof(RectTransform));
-            go.transform.SetParent(parent, false);
-            var image = go.AddComponent<UnityEngine.UI.Image>();
-            image.color = Divider;
-            image.raycastTarget = false;
-            Size(go, 1f);
-        }
-
-        static GameObject Section(Transform parent, string name, float spacing)
-        {
-            var go = new GameObject(name, typeof(RectTransform));
-            go.transform.SetParent(parent, false);
-            Column(go, spacing, new RectOffset(0, 0, 0, 0));
-            return go;
-        }
-
-        static GameObject RowGroup(Transform parent, string name)
-        {
-            var go = new GameObject(name, typeof(RectTransform));
-            go.transform.SetParent(parent, false);
-            var row = go.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
-            row.spacing = 12f;
-            row.childControlWidth = true;
-            row.childControlHeight = true;
-            row.childForceExpandWidth = false;
-            row.childForceExpandHeight = false;
-            Size(go, ControlHeight);
-            return go;
-        }
-
-        static void Column(GameObject go, float spacing, RectOffset padding)
-        {
-            var column = go.AddComponent<UnityEngine.UI.VerticalLayoutGroup>();
-            column.spacing = spacing;
-            column.padding = padding;
-            column.childAlignment = TextAnchor.UpperLeft;
-            column.childControlWidth = true;
-            column.childControlHeight = true;
-            column.childForceExpandWidth = true;
-            column.childForceExpandHeight = false;
-        }
-
-        static void Size(GameObject go, float height, float preferredWidth = -1f, float flexibleWidth = -1f)
-        {
-            var element = go.GetComponent<UnityEngine.UI.LayoutElement>();
-            if (element == null)
-                element = go.AddComponent<UnityEngine.UI.LayoutElement>();
-            element.minHeight = height;
-            element.preferredHeight = height;
-            element.preferredWidth = preferredWidth;
-            element.minWidth = preferredWidth;
-            element.flexibleWidth = flexibleWidth;
         }
 
         static GameObject Stretch(Transform parent, string name)
@@ -474,13 +225,6 @@ namespace CloseTheDeal.Editor.Greybox
             GameObject old = GameObject.Find(name);
             if (old != null)
                 Object.DestroyImmediate(old);
-        }
-
-        static void SaveScene()
-        {
-            var scene = EditorSceneManager.GetActiveScene();
-            EditorSceneManager.MarkSceneDirty(scene);
-            EditorSceneManager.SaveScene(scene);
         }
     }
 }

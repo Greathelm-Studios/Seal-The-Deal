@@ -127,11 +127,11 @@ namespace CloseTheDeal.UI
             HoldsChanged += ApplyCursor;
             ApplyCursor(); // holds may have changed while this was switched off
 
-            _hostButton.onClick.AddListener(_lobby.Host);
-            _joinLocalButton.onClick.AddListener(_lobby.JoinLocal);
-            _inviteButton.onClick.AddListener(_lobby.Invite);
-            _resumeButton.onClick.AddListener(Resume);
-            _leaveButton.onClick.AddListener(_lobby.Leave);
+            if (_hostButton != null) _hostButton.onClick.AddListener(_lobby.Host);
+            if (_joinLocalButton != null) _joinLocalButton.onClick.AddListener(_lobby.JoinLocal);
+            if (_inviteButton != null) _inviteButton.onClick.AddListener(_lobby.Invite);
+            if (_resumeButton != null) _resumeButton.onClick.AddListener(Resume);
+            if (_leaveButton != null) _leaveButton.onClick.AddListener(_lobby.Leave);
         }
 
         void OnDisable()
@@ -140,11 +140,11 @@ namespace CloseTheDeal.UI
             _lobby.OnChanged -= Refresh;
             HoldsChanged -= ApplyCursor;
 
-            _hostButton.onClick.RemoveListener(_lobby.Host);
-            _joinLocalButton.onClick.RemoveListener(_lobby.JoinLocal);
-            _inviteButton.onClick.RemoveListener(_lobby.Invite);
-            _resumeButton.onClick.RemoveListener(Resume);
-            _leaveButton.onClick.RemoveListener(_lobby.Leave);
+            if (_hostButton != null) _hostButton.onClick.RemoveListener(_lobby.Host);
+            if (_joinLocalButton != null) _joinLocalButton.onClick.RemoveListener(_lobby.JoinLocal);
+            if (_inviteButton != null) _inviteButton.onClick.RemoveListener(_lobby.Invite);
+            if (_resumeButton != null) _resumeButton.onClick.RemoveListener(Resume);
+            if (_leaveButton != null) _leaveButton.onClick.RemoveListener(_lobby.Leave);
         }
 
         void Start()
@@ -161,16 +161,17 @@ namespace CloseTheDeal.UI
             if (!_inGame)
                 return;
 
-            // With the kit drawing the menu, Esc / B / Start close it there (one owner per press); here they only open it.
+            // With the kit drawing the menu, Esc / B / Start close it there (one owner per press); other cursor-holding
+            // in-game screens (FittingRoom) handle Cancel themselves instead of GameMenu hijacking Esc.
             bool kitCloses = _gameMenuHandedOff && _open && KitMenuUp;
-            if (MenuButtonPressed() && !kitCloses && Time.frameCount != _closedFrame) // not the press that just closed it from outside
+            if (MenuButtonPressed() && !kitCloses && !CursorHeld && Time.frameCount != _closedFrame) // not the press that just closed it from outside
             {
                 if (_open)
                     Close();
                 else
                     SetOpen(true);
             }
-            else if (!_open && !_lockOnRelease && Cursor.lockState != CursorLockMode.Locked && !CursorHeld)
+            else if (!_open && !_lockOnRelease && !PlayerInputReader.ScriptedCapture && Cursor.lockState != CursorLockMode.Locked && !CursorHeld)
             {
                 if (CursorFree)
                     ApplyCursor(); // The holder was destroyed without releasing: the mouse goes back to the game.
@@ -181,7 +182,8 @@ namespace CloseTheDeal.UI
 
         void TrackGame()
         {
-            bool inGame = PlayerMotor.Local != null;
+            bool inPreMatchUi = _lobby != null && _lobby.InPreMatchUi;
+            bool inGame = !inPreMatchUi && PlayerMotor.Local != null && (_lobby == null || _lobby.IsActive);
             if (inGame == _inGame)
                 return;
 
@@ -262,7 +264,8 @@ namespace CloseTheDeal.UI
             _open = open;
             OpenInGame = open && _inGame;
             ShowCard();
-            _hudRoot.SetActive(!open && _inGame);
+            if (_hudRoot != null)
+                _hudRoot.SetActive(!open && _inGame);
             ApplyCursor();
 
             if (open)
@@ -287,6 +290,8 @@ namespace CloseTheDeal.UI
 
         void ShowCard()
         {
+            if (_menuRoot == null)
+                return;
             bool kitDraws = _inGame ? _gameMenuHandedOff : _titleHandedOff;
             bool show = _open && !kitDraws;
             if (_menuRoot.activeSelf != show)
@@ -295,42 +300,48 @@ namespace CloseTheDeal.UI
 
         void SelectFirst()
         {
-            if (EventSystem.current == null || !_menuRoot.activeInHierarchy)
+            if (EventSystem.current == null || _menuRoot == null || !_menuRoot.activeInHierarchy)
                 return;
 
             UnityEngine.UI.Button first = _inGame ? _resumeButton : _hostButton;
             if (_lobby.IsActive && !_inGame)
                 first = _leaveButton;
-            EventSystem.current.SetSelectedGameObject(first.gameObject);
+            if (first != null)
+                EventSystem.current.SetSelectedGameObject(first.gameObject);
         }
 
         void SetStatus(string text)
         {
-            _statusText.text = text;
+            if (_statusText != null)
+                _statusText.text = text;
             Refresh();
         }
 
         void Refresh()
         {
+            TrackGame();
             bool active = _lobby.IsActive;
             bool local = _lobby.LocalMode;
 
-            _startSection.SetActive(!active);
-            _gameSection.SetActive(active);
+            if (_startSection != null) _startSection.SetActive(!active);
+            if (_gameSection != null) _gameSection.SetActive(active);
 
-            _hostButton.interactable = _lobby.Ready;
-            _joinHint.SetActive(!local);
-            _joinLocalButton.gameObject.SetActive(local);
-            _joinLocalButton.interactable = _lobby.Ready;
+            if (_hostButton != null) _hostButton.interactable = _lobby.Ready;
+            if (_joinHint != null) _joinHint.SetActive(!local);
+            if (_joinLocalButton != null)
+            {
+                _joinLocalButton.gameObject.SetActive(local);
+                _joinLocalButton.interactable = _lobby.Ready;
+            }
 
-            _inviteButton.gameObject.SetActive(_lobby.CanInviteViaOverlay);
-            _inviteHint.SetActive(active && _lobby.InLobby);
-            _resumeButton.gameObject.SetActive(_inGame);
+            if (_inviteButton != null) _inviteButton.gameObject.SetActive(_lobby.CanInviteViaOverlay);
+            if (_inviteHint != null) _inviteHint.SetActive(active && _lobby.InLobby);
+            if (_resumeButton != null) _resumeButton.gameObject.SetActive(_inGame);
 
             SetIfChanged(_playersText, ref _lastPlayers, active ? $"Players  {_lobby.PlayerCount} / {_lobby.MaxPlayers}" : string.Empty);
             SetIfChanged(_modeText, ref _lastMode, ModeLine(local));
 
-            bool cardWasHidden = !_menuRoot.activeSelf;
+            bool cardWasHidden = _menuRoot != null && !_menuRoot.activeSelf;
             ShowCard();
             if (cardWasHidden && _menuRoot.activeSelf)
                 SelectFirst();
@@ -348,7 +359,7 @@ namespace CloseTheDeal.UI
 
         static void SetIfChanged(TMP_Text target, ref string last, string value)
         {
-            if (value == last)
+            if (target == null || value == last)
                 return;
             last = value;
             target.text = value;

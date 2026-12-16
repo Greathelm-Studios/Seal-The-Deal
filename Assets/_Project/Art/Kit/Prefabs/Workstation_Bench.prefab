@@ -43,6 +43,7 @@ GameObject:
   m_Component:
   - component: {fileID: 3404769093609708053}
   - component: {fileID: 292319416679439961}
+  - component: {fileID: 292319416679439962}
   m_Layer: 0
   m_Name: Kit_Workstation_Bench_Collider
   m_TagString: Untagged
@@ -84,8 +85,29 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 2.4, y: 1.15, z: 1.6}
-  m_Center: {x: 0, y: 0.575, z: 0}
+  m_Size: {x: 2.4, y: 0.74, z: 1.6}
+  m_Center: {x: 0, y: 0.37, z: 0}
+--- !u!65 &292319416679439962
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3437562245512014463}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 2.4, y: 0.41, z: 0.08}
+  m_Center: {x: 0, y: 0.945, z: 0}
 --- !u!1 &3878720706739893398
 GameObject:
   m_ObjectHideFlags: 0

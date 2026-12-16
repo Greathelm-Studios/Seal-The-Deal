@@ -48,7 +48,7 @@ namespace CloseTheDeal.Editor.UI
             string mode = Arg("-uiCaptureMode") ?? "capture";
             string folder = Arg("-uiCaptureOut") ?? "Temp/UiCapture";
             Directory.CreateDirectory(folder);
-            EditorSceneManager.OpenScene(UiKitSetup.IntegrationScene, OpenSceneMode.Single);
+            EditorSceneManager.OpenScene(Arg("-uiCaptureScene") ?? UiKitSetup.IntegrationScene, OpenSceneMode.Single);
             SessionState.SetBool(ActiveKey, true);
             SessionState.SetString(OutKey, Path.GetFullPath(folder));
             SessionState.SetString(ModeKey, mode);

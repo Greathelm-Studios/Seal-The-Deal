@@ -1,11 +1,11 @@
 # Netcode
 
-**Status:** Current (tested in Editor/local mode; two-PC Steam session not yet observed) · **Last updated:** 2026-11-21
+**Status:** Current (tested in Editor/local mode; two-PC Steam session and new party/matchmaking flow not yet observed) · **Last updated:** 2026-12-16
 
 ## What the player sees
 
-One player presses **Host game**. A Steam lobby is created and the game starts a server on their PC.
-A friend joins in one of three ways, none of them a code: the host presses **Invite with the Steam overlay** and picks them, they pick **Join Game** on the host's name in their Steam friends list or profile, or they accept an invite in Steam chat. If their game is closed, Steam launches it straight into the lobby. Their game enters the lobby, reads the host's Steam ID from it, and connects.
+From the title screen, pressing **Play** opens a persistent **Party Lobby** (`SteamPartyService` + `PartyLobbyScreen`), where friends can be invited via Steam overlay or a 6-character party code. From there, the party leader either queues into public **Matchmaking** (`SteamMatchmakingService`, up to 4 in a party, 4v4 Floor Race) or launches a **Custom Match** (up to 8 players in the 3D Reception lobby).
+A friend can also join a custom or party lobby directly via **Join a game** (Steam friends list or 6-character room code), **Join Game** in Steam friends, or accepting a Steam chat invite. If their game is closed, Steam launches it straight into the lobby. Their game enters the lobby, reads the host's Steam ID (or party metadata) from it, and connects.
 Up to **8** players fit in one lobby (the lobby's Max Players; it also sets the transport's cap when hosting starts). Players walk, jump, climb ledges, shoot, and throw each other through windows (see [PLAYER_MOVEMENT.md](PLAYER_MOVEMENT.md)).
 **Esc** brings the menu back; **Leave game** disconnects and leaves the lobby. The menu itself is in [MENU_AND_HUD.md](MENU_AND_HUD.md).
 
@@ -20,6 +20,7 @@ Stack: **FishNet 4.7.3** (the pinned tag; its own version strings still say 4.7.
 | Thing | Owner | Synced | Rate |
 |---|---|---|---|
 | Steam lobby | Steam; the host is its owner | Lobby data: `host` = host's SteamID64, `ver` = game version | On change |
+| Connection auth | **Host** (`LobbyAuthenticator`) | `AuthRequestBroadcast` (game version, host token) up; `AuthResultBroadcast` (outcome, reason, host version) down | Once on connect (5 s timeout) |
 | Rich presence | Each player, about themselves | `connect` (what Join Game does), `steam_player_group`, `steam_player_group_size`, `status` | On lobby events |
 | Server | Host's PC | None (host authority) | 60 ticks/s; FishNet also steps physics per tick |
 | Player body | **Host.** Spawned by the host, owned by the connecting client, which predicts its own moves | Inputs up (~30 B), host state down (~80 B) | Every tick |
@@ -36,7 +37,20 @@ Where Seal the Deal has specific bandwidth or authority requirements, we write o
 
 - **Props:** [Switchboard](SWITCHBOARD.md), a budgeted unreliable pose stream per client that favours visible floors.
 - **Voice:** [Voice](VOICE.md), custom proximity VOIP over FishNet broadcasts using Opus and RNNoise.
+- **Connection auth:** `LobbyAuthenticator` gates every incoming FishNet connection before scene sync or player spawning.
 - **Target, not built:** choosing the best-connected lobby member as host before a run starts.
+
+### Connection authentication
+
+`SteamLobby` wires `LobbyAuthenticator` onto `NetworkManager` at runtime whenever no `Authenticator` is already attached, so every playable scene gets host-side auth without scene edits.
+
+1. **Client request (once on connect):** As soon as `ClientManager` enters `Started`, the client sends `AuthRequestBroadcast` carrying `SteamLobby.GameVersion` (`Application.version`, matching the lobby's `ver` metadata) and, if running in the host process (`NetworkManager.IsServerStarted`), a per-server random in-memory host token so the host's local client is always accepted.
+2. **Host validation:**
+   - **Host local client:** Accepted immediately via `IsLocalClient` or a matching in-memory host token.
+   - **Steam mode:** When hosting with an active Steam lobby (`!LocalMode`), the host reads the peer's SteamID64 from `conn.GetAddress()` (`Multipass` forwarding `FishySteamworks.ServerSocket.GetConnectionAddress`) and verifies membership with `SteamMatchmaking.GetNumLobbyMembers` and `GetLobbyMemberByIndex`. Non-members are rejected immediately on `OnRemoteConnection` and re-checked on auth arrival.
+   - **Local test mode:** Under `Tugboat` (`-local` or without Steam), the Steam lobby membership check is skipped and only the game version is verified.
+   - **Timeout:** Connections that fail to send `AuthRequestBroadcast` within `_authTimeoutSeconds` (default 5 s, clamped to at least 1 s) are rejected.
+3. **Rejection:** Before invoking FishNet's `OnAuthenticationResult(conn, false)` (which disconnects the unauthenticated client via `Disconnect(false)` so outbound packets flush first and no objects spawn), the host sends `AuthResultBroadcast` (`requireAuthenticated: false`) with `AuthRejectReason` (`VersionMismatch`, `NotInLobby`, or `TimedOut`) and the host version string. `SteamLobby` translates the rejection into `LobbyProblem` (`VersionMismatch`, `Refused`, or `Unreachable`) and a plain status line.
 
 ## Transports and lifecycle
 
@@ -67,8 +81,10 @@ Upstream FishySteamworks 4.1.1 is unmaintained, so we maintain a fork in [Assets
 
 All under [Assets/_Project/Scripts/](../../Assets/_Project/Scripts/):
 
+- `Net/SessionMode.cs`, `MatchmakingProfile.cs`, `SteamPartyService.cs`, `SteamMatchmakingService.cs`: Persistent party lobby (`kind=party`), public 4v4 matchmaking search/fallback (`kind=mm`, `std_game=seal_the_deal`), and Custom Match (`kind=custom`) routing; see [MATCHMAKING.md](MATCHMAKING.md).
 - `Net/SteamService.cs`: Starts Steam on launch, pumps callbacks every frame, warms up relay network access, and shuts down on quit. Missing Steam is a warning, not an error: the lobby falls back to local test mode.
-- `Net/SteamLobby.cs`: Host, join local, invite, leave. Creates or joins the Steam lobby, starts FishNet's server and/or client on the chosen transport, publishes rich presence, handles `+connect_lobby` launch arguments, checks game version on entry, enforces the 15 s connect timeout, and maps Steam failures to plain messages.
+- `Net/SteamLobby.cs`: Host, join local, invite, leave. Creates or joins the Steam lobby, starts FishNet's server and/or client on the chosen transport, wires `LobbyAuthenticator`, publishes rich presence, handles `+connect_lobby` launch arguments, checks game version on entry, enforces the 15 s connect timeout, and maps Steam and auth failures to plain messages.
+- `Net/LobbyAuthenticator.cs`: Host-authoritative FishNet `Authenticator` validating game version, local host token, Steam lobby membership (when hosting over Steam), and auth handshake timeout once on connect before FishNet spawns the client.
 - `UI/GameMenu.cs`: The menu and HUD; see [MENU_AND_HUD.md](MENU_AND_HUD.md).
 - `Player/`, `Combat/`: The predicted body and knockback; owned by [PLAYER_MOVEMENT.md](PLAYER_MOVEMENT.md) and [WEAPONS.md](WEAPONS.md).
 
@@ -79,8 +95,8 @@ Scene wiring is built by **Seal the Deal > Greybox > Set Up Scene** ([GreyboxSce
 - **If the host leaves, the run ends.** No host migration; this is by design (see the GDD).
 - **No rejoin.** A dropped client has to join again from the friends list or a fresh invite.
 - Steam runs under Valve's test app id **480** until we own an app id. Steam shows the game as "Spacewar", and Join Game from the friends list launches whatever is installed as app 480, so test the launch-from-Steam path only once we have our own id.
-- Lobbies are friends-only; there is no public list or matchmaking (out of scope for v1).
-- The lobby stays joinable during a run if nothing explicitly closes it in match flow; check [MATCH.md](MATCH.md) for current match-phase gates.
+- Public matchmaking is now implemented via Steam lobby search (`std_game=seal_the_deal`, `kind=mm`, `mm_state=open`) with `LobbyAuthenticator` party-hash tracking; see [MATCHMAKING.md](MATCHMAKING.md).
+- Custom Match lobbies remain open/joinable by friends or room code; Matchmaking lobbies are marked `in_match` and non-joinable once countdown ends.
 - Two-PC playtesting over Steam has not yet been recorded against this fork.
 
 ## Testing it
