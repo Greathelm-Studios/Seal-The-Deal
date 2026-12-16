@@ -1,6 +1,6 @@
 # FLOOR_RACE
 
-**Status:** Current · **Last updated:** 2026-11-22
+**Status:** Current · **Last updated:** 2026-11-28
 
 The main game mode, decided by Harvey on 2026-11-22. It is built, and a whole match has been driven by script with a second player watching from a client build. No person has played it yet. What has been checked, and how, is under "Checked so far".
 
@@ -95,6 +95,7 @@ Decided before the code was written. Everything that matters is the host's; clie
 | Moving players to the next floor | Host teleports every body | Rides each player's own state, as every teleport does | Once per floor |
 | Cash earned | Host awards | One message to each player of the firm (4 bytes) | Once per floor gained |
 | Spawned weapons, gadgets and props | Host spawns them on the new floor and despawns the old floor's | One FishNet spawn each (up to 8 loot and 16 props); motion through Switchboard, as today | Once per floor |
+| Breakable glass panes on each floor | Host (`GlassRegistry`) decides breaks; every machine indexes its built floor locally ([GLASS.md](GLASS.md)) | `SyncHashSet<uint>` of broken pane IDs (~5 B per break); old floor's IDs removed on teardown | Only when a pane breaks |
 | Prop stream's packing box | Set on every machine from the plate size and floor count | Nothing | Never |
 
 **Bandwidth, 8 players:** a floor change costs four state values (about 44 bytes to each client), up to 24 spawn messages and 24 despawns, and one cash message per winning player. Nothing in this mode is sent per tick; the only continuous traffic is what was there already (player state, the loose briefcase, moving props).
@@ -165,6 +166,7 @@ Each is an Inspector value or a small rule, picked as the smallest sensible beha
 
 - **The lift ride on two storeys, host alone, Editor, 2026-11-24**, driven by script: a match started on a two-storey floor; the carrier was put in an exit lift on the upper storey and it left (the first time boarding upstairs has been seen); the ride stage lasted 3 s with the carrier still inside the old car; they arrived on the next floor's lower storey 0.70 m east and 0.50 m north of the arrival car's centre, exactly where they had stood in the car that left, both cars facing the same way; a second ride from a lower-storey lift did the same; the console had no errors. Before lifts shared a facing, one arrival was turned 90 degrees, which is what prompted that rule. Not seen: the ride from a client, the other firm's screen, a dead rider, or a person at the controls.
 - **The ride's feel, host alone, Editor, 2026-11-24:** a ride ran with the hum, lights, shake and chime switched on and the console clean; the light bars were present during the ride (12 bars, 12 m down at 2.4 s) and gone after it. The bars were rendered from inside the car at three positions and seen stepping down the back wall. Nobody has heard the sounds or felt the shake.
+- **Breakable glass on generated floors, host alone, Editor, 2026-11-28:** hosted in `FloorRace.unity`; Floor 1 indexed 150 panes (windows, curtain walls, glass/frost partitions, glass door side panels, stair guards, zero missed `Glass_Clear` renderers); `Window_4m` damage disabled renderer and collider and fired `GlassPane.AnyBroken`, `Partition_Glass_4m` disabled its glazing dot-band quads with the pane, `GlassRegistry.BreakInRadius` broke nearby panes, and `ServerNewMatch` cleared old broken IDs and indexed the new floor cleanly with zero console errors. Not yet seen from a client build.
 
 ## The two-tower mode was removed
 
@@ -180,8 +182,6 @@ On 2026-11-22, in the commit "Remove the two-tower mode", after the floor race h
 - Only the firm aboard hears and feels the ride. The other firm's floor-change screen is silent.
 - The kit README says the lift car has a glass back; the imported `Lift_Car` prefab's back is solid, so the ride lights run inside the car rather than in the shaft behind it.
 - A rider who is jumping when the ride ends lands on the arrival car's floor: their height in the car is not carried over.
-
-- Glass does not break on generated floors ([FLOOR_GEN.md](FLOOR_GEN.md)).
 - Lift doors move once per tick with no smoothing, and are not rewound when a client's movement is replayed, so a client stepping through closing doors can be corrected by a few centimetres.
 - The floor-change screen covers the view but players can still move and shoot under it for the second and a half it takes.
 - Joining mid-match puts the player at their firm's start for the floor, alive, wherever the fight is.

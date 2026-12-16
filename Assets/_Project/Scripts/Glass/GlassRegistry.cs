@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using CloseTheDeal.FloorRace;
 using FishNet.Object;
 using FishNet.Object.Synchronizing;
 using UnityEngine;
@@ -26,7 +27,14 @@ namespace CloseTheDeal.Glass
 
         /// <summary>Set in a synced entry when the shards fly against the pane's facing rather than along it.</summary>
         const uint AgainstNormalBit = 1u << 31;
+        const uint FloorBit = 1u << 30;
         const uint IdMask = ~AgainstNormalBit;
+        const int SeedShift = 22;
+        const uint SeedMask = 0xFFu;
+        const int FloorShift = 12;
+        const uint FloorNumberMask = 0x3FFu;
+        const int MaxPanesPerFloor = 1 << FloorShift;
+        const uint FloorPrefixMask = FloorBit | (SeedMask << SeedShift) | (FloorNumberMask << FloorShift);
         /// <summary>Thickest glass, in metres, that gets a fitted box; anything deeper is curved or bent.</summary>
         const float MaxPaneThickness = 0.15f;
         /// <summary>How far up from drawn glass to look for the kit piece that holds its colliders: its group, the piece, one more.</summary>
@@ -46,7 +54,9 @@ namespace CloseTheDeal.Glass
         readonly List<Renderer> _paneRenderers = new();
         readonly List<Collider> _paneColliders = new();
         readonly List<GameObject> _roots = new();
+        readonly List<uint> _staleEntries = new();
 
+        FloorRaceDirector _race;
         int _liveFromFrame = int.MaxValue;
 
         public GlassProfile Profile => _profile;
@@ -75,11 +85,29 @@ namespace CloseTheDeal.Glass
             base.OnStartNetwork();
             ForgetAll();
             IndexScene();
+
+            _race = FloorRaceDirector.Instance;
+            if (_race == null)
+                return;
+
+            _race.OnFloorBuilt += IndexFloor;
+            _race.OnFloorTearingDown += ForgetFloor;
+            if (_race.OldFloor != null)
+                IndexFloor(_race.OldFloor);
+            if (_race.Current != null)
+                IndexFloor(_race.Current);
         }
 
         public override void OnStopNetwork()
         {
             base.OnStopNetwork();
+            if (_race != null)
+            {
+                _race.OnFloorBuilt -= IndexFloor;
+                _race.OnFloorTearingDown -= ForgetFloor;
+                _race = null;
+            }
+
             // The match is over on this machine: every pane it still has is whole again.
             ForgetAll();
             _liveFromFrame = int.MaxValue;
@@ -142,6 +170,8 @@ namespace CloseTheDeal.Glass
 
             if (operation == SyncHashSetOperation.Add)
                 Apply(entry, Time.frameCount >= _liveFromFrame);
+            else if (operation == SyncHashSetOperation.Remove)
+                _brokenIds.Remove(entry & IdMask);
             else if (operation == SyncHashSetOperation.Clear)
                 RestoreAll();
         }
@@ -182,6 +212,70 @@ namespace CloseTheDeal.Glass
             }
 
             _roots.Clear();
+        }
+
+        static uint FloorPrefix(BuiltFloor floor)
+        {
+            uint seedTag = (floor.Layout.Seed & SeedMask) << SeedShift;
+            uint floorNum = ((uint)floor.Layout.Floor & FloorNumberMask) << FloorShift;
+            return FloorBit | seedTag | floorNum;
+        }
+
+        void IndexFloor(BuiltFloor floor)
+        {
+            if (floor == null || floor.Root == null)
+                return;
+
+            uint prefix = FloorPrefix(floor);
+            AddMaterialPanes(floor.Root.transform);
+            floor.Root.GetComponentsInChildren(true, _found);
+            if (_found.Count > MaxPanesPerFloor)
+                Debug.LogWarning($"[Glass] {floor.Root.name} has {_found.Count} panes; only the first {MaxPanesPerFloor} can break.");
+
+            for (int i = 0; i < _found.Count && i < MaxPanesPerFloor; i++)
+                Register(_found[i], prefix | (uint)i);
+
+            Physics.SyncTransforms();
+        }
+
+        void ForgetFloor(BuiltFloor floor)
+        {
+            if (floor == null)
+                return;
+
+            uint prefix = FloorPrefix(floor);
+            for (int i = _paneList.Count - 1; i >= 0; i--)
+            {
+                uint id = _paneList[i].Id;
+                if ((id & FloorPrefixMask) != prefix)
+                    continue;
+
+                _panes.Remove(id);
+                _paneList.RemoveAt(i);
+            }
+
+            _staleEntries.Clear();
+            foreach (uint id in _brokenIds)
+            {
+                if ((id & FloorPrefixMask) == prefix)
+                    _staleEntries.Add(id);
+            }
+            for (int i = 0; i < _staleEntries.Count; i++)
+                _brokenIds.Remove(_staleEntries[i]);
+
+            if (IsServerStarted && IsSpawned)
+            {
+                _staleEntries.Clear();
+                foreach (uint entry in _broken)
+                {
+                    if ((entry & FloorPrefixMask) == prefix)
+                        _staleEntries.Add(entry);
+                }
+                for (int i = 0; i < _staleEntries.Count; i++)
+                    _broken.Remove(_staleEntries[i]);
+            }
+
+            _staleEntries.Clear();
         }
 
         /// <summary>Gives a Glass Pane to everything drawn with one of the profile's glass materials that has its own collider and no pane yet.</summary>
@@ -296,13 +390,24 @@ namespace CloseTheDeal.Glass
                 return;
 
             Transform group = glass.transform.parent;
-            for (int i = 0; i < group.childCount; i++)
+            CollectSheetRenderers(group, glass, drawn, thin, a, b);
+            if (group != null && group.parent != null)
+                CollectSheetRenderers(group.parent, glass, drawn, thin, a, b);
+        }
+
+        void CollectSheetRenderers(Transform parent, Renderer glass, Bounds drawn, int thin, int a, int b)
+        {
+            if (parent == null)
+                return;
+
+            for (int i = 0; i < parent.childCount; i++)
             {
-                if (!group.GetChild(i).TryGetComponent(out Renderer other) || other == glass || !other.gameObject.activeInHierarchy)
+                if (!parent.GetChild(i).TryGetComponent(out Renderer other) || other == glass || !other.gameObject.activeInHierarchy)
                     continue;
 
                 Bounds sheet = other.bounds;
-                if (sheet.min[thin] >= drawn.min[thin] - SheetSlack && sheet.max[thin] <= drawn.max[thin] + SheetSlack && sheet.Intersects(drawn))
+                if (sheet.min[thin] >= drawn.min[thin] - SheetSlack && sheet.max[thin] <= drawn.max[thin] + SheetSlack
+                    && Overlap(sheet, drawn, a) > 0f && Overlap(sheet, drawn, b) > 0f)
                     _paneRenderers.Add(other);
             }
         }
@@ -364,12 +469,6 @@ namespace CloseTheDeal.Glass
                 pane.SetBroken(true, false, true, _profile);
         }
 
-        /// <summary>
-        /// The towers are being torn down for new ones (a rematch). New towers number their panes
-        /// the same way, so last match's breaks must go: the host clears the whole set (a new
-        /// match starts with every pane whole, scene glass included), and every machine drops
-        /// the old tower numbers at once so nothing re-breaks while the clear is on its way.
-        /// </summary>
         void ForgetAll()
         {
             RestoreAll();

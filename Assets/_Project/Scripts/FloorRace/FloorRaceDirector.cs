@@ -58,6 +58,9 @@ namespace CloseTheDeal.FloorRace
         /// <summary>A floor finished building on this machine.</summary>
         public event Action<BuiltFloor> OnFloorBuilt;
 
+        /// <summary>A floor is about to be torn down on this machine.</summary>
+        public event Action<BuiltFloor> OnFloorTearingDown;
+
         /// <summary>The local player was paid: amount, new total, the floor it was for.</summary>
         public event Action<int, int, int> OnCashEarned;
 
@@ -82,6 +85,9 @@ namespace CloseTheDeal.FloorRace
 
         /// <summary>The floor in play on this machine, or null before it is built.</summary>
         public BuiltFloor Current => _floor;
+
+        /// <summary>The previous floor while it is still standing during a lift ride, or null.</summary>
+        public BuiltFloor OldFloor => _oldFloor;
 
         /// <summary>Seconds since the current stage began, by the host's clock.</summary>
         public float StageSeconds
@@ -147,10 +153,8 @@ namespace CloseTheDeal.FloorRace
             _state.OnChange -= OnStateSynced;
             TimeManager.OnTick -= OnTick;
             PropStream.ClearBuilding();
-            _builder.TearDown(_oldFloor);
-            _builder.TearDown(_floor);
-            _oldFloor = null;
-            _floor = null;
+            TearDownFloor(ref _oldFloor);
+            TearDownFloor(ref _floor);
         }
 
         // The prop stream packs positions into this box: the whole plate, every storey, plus room for a thrown prop.
@@ -184,12 +188,11 @@ namespace CloseTheDeal.FloorRace
                 return;
 
             bool goingUp = _floor != null && _floor.Layout.Seed == state.Seed && state.Floor == _floor.Layout.Floor + 1;
-            _builder.TearDown(_oldFloor);
-            _oldFloor = null;
+            TearDownFloor(ref _oldFloor);
             if (goingUp)
                 _oldFloor = _floor;
             else
-                _builder.TearDown(_floor);
+                TearDownFloor(ref _floor);
 
             FloorLayout layout = FloorGenerator.Generate(state.Seed, state.Floor, _profile.Floors);
             if (!layout.Valid)
@@ -197,6 +200,17 @@ namespace CloseTheDeal.FloorRace
             _floor = _builder.Build(layout);
             if (_floor != null)
                 OnFloorBuilt?.Invoke(_floor);
+        }
+
+        void TearDownFloor(ref BuiltFloor floor)
+        {
+            if (floor == null)
+                return;
+
+            BuiltFloor gone = floor;
+            floor = null;
+            OnFloorTearingDown?.Invoke(gone);
+            _builder.TearDown(gone);
         }
 
         void OnTick()
@@ -211,10 +225,7 @@ namespace CloseTheDeal.FloorRace
             {
                 _oldFloor.ExitDoors?.Set(0f);
                 if (state.Stage != RaceStage.Building && (state.Stage != RaceStage.HeadStart || since >= _profile.TeardownSeconds))
-                {
-                    _builder.TearDown(_oldFloor);
-                    _oldFloor = null;
-                }
+                    TearDownFloor(ref _oldFloor);
             }
 
             _floor.ExitDoors?.Set(state.Stage == RaceStage.Departing ? 1f - Mathf.Clamp01(since / doorSeconds) : 1f);
