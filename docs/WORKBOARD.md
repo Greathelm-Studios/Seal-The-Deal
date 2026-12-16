@@ -18,7 +18,6 @@ Anything that threatens 7 Oct or 29 Oct, scope creep, or a change to netcode aut
 
 | Who (human / tool) | Task | Branch | Claimed scenes and prefabs | Since |
 |---|---|---|---|---|
-| Alex / Codex | Lobby art direction and layout concepts | Alex_Env | None | 2026-12-16 |
 | Alex / Codex | Animated STDMC eye cards | Alex_Env | STDMC_Toon.prefab | 2026-11-12 |
 | Harvey / Claude Code | Player hit flinch (PlayerHits) and blood splats | harvey-netcode | Player.prefab (one added component, one assigned profile) | 2026-11-15 |
 | Alex / Claude Code | KitOffice dressing: office-joke notices, posters, more plants | Alex_Env | KitOffice.unity | 2026-11-22 |
